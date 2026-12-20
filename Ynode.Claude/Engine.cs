@@ -11,18 +11,22 @@ public sealed class Engine
     private readonly Searcher searcher;
 
     private Pos rootPosition = new Pos();     // set by "position ...": the next search starts from here
+    private readonly List<ulong> gameKeys = new List<ulong>();   // hash keys of the game so far, rootPosition last
     private Thread? searchThread;
 
     public Engine(Action<string> output)
     {
         this.output = output;
         searcher = new Searcher(output);
+        gameKeys.Add(rootPosition.HashKey);
     }
 
     public void NewGame()
     {
         Stop();
         rootPosition = new Pos();
+        gameKeys.Clear();
+        gameKeys.Add(rootPosition.HashKey);
     }
 
     // "position startpos|fen ... moves m1 m2 ..."
@@ -30,6 +34,9 @@ public sealed class Engine
     {
         Stop();
         var pos = new Pos(fen);
+        gameKeys.Clear();
+        gameKeys.Add(pos.HashKey);
+
         foreach (string uci in moves)
         {
             if (!TryFindLegalMove(ref pos, uci, out Move move))
@@ -38,6 +45,7 @@ public sealed class Engine
                 break;
             }
             pos.MakeMove(move, out _);
+            gameKeys.Add(pos.HashKey);
         }
         rootPosition = pos;
     }
@@ -47,8 +55,9 @@ public sealed class Engine
     {
         Stop();
         searcher.StopRequested = false;
-        Pos searchRoot = rootPosition;   // the search thread's own copy; rootPosition stays untouched
-        searchThread = new Thread(() => Search(searchRoot, limits), SearchStackSize)
+        Pos searchRoot = rootPosition;          // the search thread's own copy; rootPosition stays untouched
+        ulong[] searchKeys = gameKeys.ToArray();   // same for the game keys
+        searchThread = new Thread(() => Search(searchRoot, limits, searchKeys), SearchStackSize)
         {
             IsBackground = true,
             Name = "Search"
@@ -93,9 +102,9 @@ public sealed class Engine
     }
 
     // Runs on the search thread
-    private void Search(Pos pos, SearchLimits limits)
+    private void Search(Pos pos, SearchLimits limits, ulong[] keys)
     {
-        Move best = searcher.Think(ref pos, in limits);
+        Move best = searcher.Think(ref pos, in limits, keys);
         output($"bestmove {best.ToUci()}");
     }
 

@@ -33,7 +33,7 @@ public static class Bench
         {
             var pos = new Pos(Positions[i]);
             searcher.StopRequested = false;
-            Move best = searcher.Think(ref pos, in limits);
+            Move best = searcher.Think(ref pos, in limits, [pos.HashKey]);   // no game history
             totalNodes += searcher.Nodes;
             output($"Position {i + 1,2}/{Positions.Length}: {searcher.Nodes,10} nodes  bestmove {best.ToUci()}");
         }

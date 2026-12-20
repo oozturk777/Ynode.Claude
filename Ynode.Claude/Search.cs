@@ -38,6 +38,9 @@ public sealed class Searcher
     // PV of the last completed iteration: its moves are tried first in the next one
     private PvPath previousPv;
 
+    // Positions of the game and of the current search path, for repetition detection
+    private readonly RepetitionHistory history = new RepetitionHistory();
+
     private volatile bool stop;
     private long nodes;
     private long softLimitMs;   // do not start a new iteration after this
@@ -60,11 +63,13 @@ public sealed class Searcher
 
     // Searches 'pos' within 'limits' and returns the best move (Move.None if there is no legal move).
     // 'pos' is changed during the search but is the same position again when Think returns.
-    public Move Think(ref Pos pos, in SearchLimits limits)
+    // 'gameKeys': hash keys of the game so far, ending with 'pos' (for repetition detection).
+    public Move Think(ref Pos pos, in SearchLimits limits, IReadOnlyList<ulong> gameKeys)
     {
         clock.Restart();
         nodes = 0;
         previousPv.Clear();
+        history.SetGame(gameKeys);
         SetTimeLimits(pos.SideToMove, in limits);
 
         // Fallback if even depth 1 is stopped: any legal move
@@ -109,6 +114,14 @@ public sealed class Searcher
     private int Search(ref Pos pos, int depth, int ply, int alpha, int beta, ref PvPath pv)
     {
         pv.Clear();
+
+        // A position seen before on the way here: the side that wants a draw can repeat it again.
+        // Not at the root: there a move must be chosen.
+        history.Set(ply, pos.HashKey);
+        if (ply > 0 && history.IsRepetition(ply, pos.FiftyMoveCnt))
+        {
+            return 0;
+        }
 
         bool inCheck = pos.InCheck(pos.SideToMove);
         if (inCheck)
