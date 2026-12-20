@@ -84,6 +84,14 @@ public struct Pos
         return pieceAllBB;
     }
 
+    // True if 'color' has a knight, bishop, rook or queen.
+    // Without them zugzwang is common, and null move pruning must not be used.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool HasNonPawnMaterial(int color)
+    {
+        return (colorBB[color] & ~(pieceBB[Piece.Pawn] | pieceBB[Piece.King])) != 0;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly int KingSquare(int color)
     {
@@ -381,6 +389,36 @@ public struct Pos
         }
 
         CastlingRights = undo.CastlingRights;
+        EnPassantSquare = undo.EnPassantSquare;
+        FiftyMoveCnt = undo.FiftyMoveCnt;
+        HashKey = undo.HashKey;
+    }
+
+    // Null move ("pass"): only the side to move changes. Used by null move pruning, never legal in a game.
+    // - the en passant right is lost
+    // - FiftyMoveCnt = 0: a pass is not a real move, so repetition detection must not look back across it
+    public void MakeNullMove(out UndoInfo undo)
+    {
+        undo = new UndoInfo(CastlingRights, EnPassantSquare, FiftyMoveCnt, HashKey);
+        ulong hash = HashKey;
+
+        if (EnPassantSquare != Square.None)
+        {
+            hash ^= Zobrist.EnPassantKey(Square.File(EnPassantSquare));
+            EnPassantSquare = Square.None;
+        }
+
+        FiftyMoveCnt = 0;
+        SideToMove ^= 1;
+        hash ^= Zobrist.SideKey;
+
+        HashKey = hash;
+        Debug.Assert(HashKey == ComputeHash(), "MakeNullMove: incremental hash is wrong");
+    }
+
+    public void UnmakeNullMove(in UndoInfo undo)
+    {
+        SideToMove ^= 1;
         EnPassantSquare = undo.EnPassantSquare;
         FiftyMoveCnt = undo.FiftyMoveCnt;
         HashKey = undo.HashKey;

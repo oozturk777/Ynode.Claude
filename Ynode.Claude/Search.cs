@@ -28,6 +28,10 @@ public sealed class Searcher
     private const int DefaultMovesToGo = 30;        // guess when the GUI gives no movestogo
     private const int TimeCheckMask = 2048 - 1;     // look at the clock every 2048 nodes
 
+    // Null move pruning
+    private const int NullMoveMinDepth = 3;         // not in shallow nodes
+    private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
+
     // Move ordering scores
     private const int TTMoveScore = 1 << 21;        // best move stored in the transposition table
     private const int PvMoveScore = 1 << 20;        // move from the previous iteration's PV
@@ -89,7 +93,7 @@ public sealed class Searcher
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
-            int score = Search(ref pos, depth, 0, -Infinity, Infinity, ref rootPv);
+            int score = Search(ref pos, depth, 0, -Infinity, Infinity, ref rootPv, true);
             if (stop)
             {
                 break;   // unfinished iteration: keep the result of the previous one
@@ -116,7 +120,8 @@ public sealed class Searcher
 
     // Alpha-beta in negamax form (fail-soft). Score is from the side to move's point of view.
     // 'pv' receives the best line from this position (empty if no move raised alpha).
-    private int Search(ref Pos pos, int depth, int ply, int alpha, int beta, ref PvPath pv)
+    // 'allowNull': false right after a null move (no two passes in a row).
+    private int Search(ref Pos pos, int depth, int ply, int alpha, int beta, ref PvPath pv, bool allowNull)
     {
         pv.Clear();
 
@@ -168,6 +173,30 @@ public sealed class Searcher
             }
         }
 
+        var childPv = new PvPath();
+
+        // Null move pruning: if we pass and a reduced search still reaches beta,
+        // a real move will do at least as well: cut this node.
+        // Not in check (passing would be illegal), not without pieces (zugzwang),
+        // not when we are already below beta, never twice in a row.
+        if (allowNull && ply > 0 && !inCheck && depth >= NullMoveMinDepth
+            && pos.HasNonPawnMaterial(pos.SideToMove)
+            && Eval.Evaluate(in pos) >= beta)
+        {
+            pos.MakeNullMove(out UndoInfo nullUndo);
+            int nullScore = -Search(ref pos, depth - 1 - NullMoveReduction, ply + 1, -beta, -beta + 1, ref childPv, false);
+            pos.UnmakeNullMove(in nullUndo);
+
+            if (stop)
+            {
+                return 0;
+            }
+            if (nullScore >= beta)
+            {
+                return nullScore >= MateBound ? beta : nullScore;   // a mate found after a pass is not real
+            }
+        }
+
         var moves = new MoveList();
         MoveGen.GenerateAll(in pos, ref moves);
         Span<int> scores = stackalloc int[moves.Count];
@@ -176,7 +205,6 @@ public sealed class Searcher
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
         int legalMoves = 0;
-        var childPv = new PvPath();
 
         for (int i = 0; i < moves.Count; i++)
         {
@@ -191,7 +219,7 @@ public sealed class Searcher
             }
             legalMoves++;
 
-            int score = -Search(ref pos, depth - 1, ply + 1, -beta, -alpha, ref childPv);
+            int score = -Search(ref pos, depth - 1, ply + 1, -beta, -alpha, ref childPv, true);
             pos.UnmakeMove(move, in undo);
 
             if (stop)
