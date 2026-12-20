@@ -4,6 +4,21 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 (`Ynode.Claude_0001`), the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
 Every version after 0001 is accepted only after an Elo test against the previous one.
 
+## 0004 – Aspiration windows, late move reductions (2026-12-20)
+
+Test vs 0003: +134 ± 43 Elo, SPRT (0, 10) passed after 210 games (details in the release notes).
+
+- Aspiration windows: from depth 4, ±25 around the last score, doubled on a fail low / high,
+  full window past 1000; not around mate scores
+- Late move reductions (`LMR` class): table 0.75 + ln(depth) · ln(move number) / 2.25,
+  one less in PV nodes; from depth 3, after 3 legal moves (4 in PV nodes), for quiet moves
+  that are not killers, not in check and not giving check; reduced zero-window search,
+  full re-search if it beats alpha
+- `Pos.MakeMove` returns false and takes the move back itself when it leaves the own king
+  in check; new `Pos.IsLegal`
+- Known weakness: null move in zugzwang (e.g. Morphy's mate in 2 with 1.Ra6!) is now missed
+- Bench: 304566
+
 ## 0003 – Null move, staged move generation, killers and history (2026-12-20)
 
 Test vs 0002: +176 ± 62 Elo after 120 games; SPRT (0, 10) stopped early at LLR 1.87 with a clear lead (details in the release notes).

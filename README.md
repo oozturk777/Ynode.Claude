@@ -6,7 +6,7 @@ Author: Orhan Öztürk, supported by Claude.
 
 ## Status
 
-Version **0003**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
+Version **0004**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
 and the [Releases](../../releases) page for each version's test result against the previous one.
 Every new version is accepted only after an Elo test against the previous one.
 
@@ -19,7 +19,9 @@ Every new version is accepted only after an Elo test against the previous one.
 - Iterative deepening, alpha-beta (negamax, fail-soft), quiescence search
 - Check extension, fifty-move rule, repetition detection (game history + search path)
 - Transposition table: 1 MB – 64 GB, lock-free entries ready for several threads
+- Aspiration windows (from depth 4, ±25, widened on fail low / high)
 - Null move pruning (R = 3)
+- Late move reductions (logarithmic table, zero-window search with full re-search)
 
 **Move ordering**
 - Staged move generation: TT move → PV move → captures (MVV-LVA) → killers → quiet moves
@@ -35,12 +37,13 @@ Every new version is accepted only after an Elo test against the previous one.
 
 | Version | vs previous | Elo |
 |---|---|---|
+| 0004 | 0003 | +134 ± 43 |
 | 0003 | 0002 | +176 ± 62 |
 | 0002 | 0001 | +195 ± 69 |
 | 0001 | material only | +52 ± 68 |
 
-**Planned next**: PVS and late move reductions, then more pruning (futility, reverse futility),
-aspiration windows, SEE, a better evaluation and later an own NNUE.
+**Planned next**: more pruning (reverse futility, futility, late move pruning), full PVS,
+SEE, a better evaluation and later an own NNUE trained on the engine's own games.
 
 ## Using the engine
 
@@ -81,6 +84,35 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 ## Release notes
 
 All versions, newest first. The same text is on each version's [release](../../releases) page.
+
+### Ynode.Claude 0004
+
+Aspiration windows and late move reductions.
+
+#### Changes
+- Aspiration windows: from depth 4, ±25 around the last score, doubled on a fail low / high,
+  full window past 1000; not around mate scores
+- Late move reductions (`LMR` class): logarithmic table, one ply less in PV nodes; quiet,
+  non-killer moves after the first 3 (4 in PV nodes), from depth 3, not in check and not giving check;
+  reduced zero-window search, full re-search if it beats alpha
+- `MakeMove` takes an illegal move back itself and returns false; new `IsLegal`
+- Same time, deeper search: about 2–3 plies more than 0003 (startpos depth 8 → 11 in 3 s)
+- Known weakness: null move in zugzwang positions (e.g. Morphy's mate in 2, 1.Ra6!) is now missed
+- Bench: 304566
+
+#### Test vs 0003
+
+| | |
+|---|---|
+| Games | 210 |
+| Result (W – L – D) | 118 – 41 – 51 |
+| Score | 68.3 % |
+| Elo | +134 ± 43 |
+| Time forfeits | 1 (lost by 0003) |
+| Time control | 5 s + 0.5 s, Hash 32 MB, Karpov.pgn openings |
+| SPRT (0, 10) | H1 accepted, LLR 2.98 (bounds ±2.94) |
+
+---
 
 ### Ynode.Claude 0003
 
