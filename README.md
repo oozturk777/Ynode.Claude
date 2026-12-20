@@ -44,5 +44,5 @@ GNU General Public License v3.0, see [LICENSE.txt](LICENSE.txt).
 
 ## Versions
 
-Versions are numbered 0001, 0002, ... The same number is the git tag, the UCI name
-(`id name Ynode.Claude 0001`) and the release name.
+Versions are numbered 0001, 0002, ... The same number is used for the git tag and release
+(`Ynode.Claude_0001`) and the UCI name (`id name Ynode.Claude 0001`).
