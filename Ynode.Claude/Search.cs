@@ -32,6 +32,9 @@ public sealed class Searcher
     private const int NullMoveMinDepth = 3;         // not in shallow nodes
     private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
 
+    // History: all values are halved when one passes this (keeps old knowledge from outweighing new)
+    private const int HistoryMax = 1 << 20;
+
     private readonly Action<string> output;
     private readonly Stopwatch clock = new Stopwatch();
 
@@ -43,6 +46,13 @@ public sealed class Searcher
 
     // Transposition table: owned by Engine, shared by all searchers
     private readonly TTable ttable;
+
+    // Killers: two quiet moves per ply that caused a beta cutoff (tried early in sibling nodes)
+    private readonly Move[] killers = new Move[MaxPly * 2];
+
+    // History: [color][from][to], grows by depth * depth when a quiet move causes a beta cutoff.
+    // Kept between searches of a game (halved at each go), cleared on a new game.
+    private readonly int[] quietHistory = new int[2 * 64 * 64];
 
     private volatile bool stop;
     private long nodes;
@@ -65,6 +75,12 @@ public sealed class Searcher
     // Nodes searched by the last Think call (used by bench)
     public long Nodes => nodes;
 
+    // New game: what was learned about move order in the old game does not apply
+    public void ClearHistory()
+    {
+        Array.Clear(quietHistory);
+    }
+
     // Searches 'pos' within 'limits' and returns the best move (Move.None if there is no legal move).
     // 'pos' is changed during the search but is the same position again when Think returns.
     // 'gameKeys': hash keys of the game so far, ending with 'pos' (for repetition detection).
@@ -74,6 +90,8 @@ public sealed class Searcher
         nodes = 0;
         previousPv.Clear();
         history.SetGame(gameKeys);
+        Array.Clear(killers);
+        HalveHistory();
         SetTimeLimits(pos.SideToMove, in limits);
 
         // Fallback if even depth 1 is stopped: any legal move
@@ -194,7 +212,8 @@ public sealed class Searcher
 
         // The TT move is rebuilt from its key and checked: a wrong or foreign key gives Move.None
         Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
-        var picker = new MovePicker(ttMove, PvMoveAt(ply), noisyOnly: false);
+        var picker = new MovePicker(ttMove, PvMoveAt(ply), killers[ply * 2], killers[ply * 2 + 1],
+                                    quietHistory.AsSpan(pos.SideToMove * 64 * 64, 64 * 64), noisyOnly: false);
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
@@ -229,6 +248,10 @@ public sealed class Searcher
                     SetPv(ref pv, move, in childPv);
                     if (score >= beta)
                     {
+                        if (!move.IsCapture && !move.IsPromotion)
+                        {
+                            UpdateQuietCutoff(move, pos.SideToMove, depth, ply);
+                        }
                         break;   // beta cutoff: the opponent will avoid this line
                     }
                 }
@@ -289,7 +312,7 @@ public sealed class Searcher
         }
 
         // In check: all moves (a check must be answered); otherwise noisy moves only
-        var picker = new MovePicker(Move.None, Move.None, noisyOnly: !inCheck);
+        var picker = new MovePicker(Move.None, noisyOnly: !inCheck);
         int legalMoves = 0;
         var childPv = new PvPath();
         Move move;
@@ -336,6 +359,33 @@ public sealed class Searcher
     }
 
     // --- Move ordering (the order itself is in MovePicker) ---
+
+    // A quiet move caused a beta cutoff: it becomes the first killer of this ply,
+    // and its history grows (deeper cutoffs count more)
+    private void UpdateQuietCutoff(Move move, int color, int depth, int ply)
+    {
+        int k = ply * 2;
+        if (killers[k] != move)
+        {
+            killers[k + 1] = killers[k];
+            killers[k] = move;
+        }
+
+        ref int entry = ref quietHistory[color * 64 * 64 + move.From * 64 + move.To];
+        entry += depth * depth;
+        if (entry >= HistoryMax)
+        {
+            HalveHistory();
+        }
+    }
+
+    private void HalveHistory()
+    {
+        for (int i = 0; i < quietHistory.Length; i++)
+        {
+            quietHistory[i] /= 2;
+        }
+    }
 
     // Move of the previous iteration's PV at this ply (checked by the picker before it is played)
     private Move PvMoveAt(int ply)

@@ -29,6 +29,7 @@ public sealed class Engine
         gameKeys.Clear();
         gameKeys.Add(rootPosition.HashKey);
         ttable.Clear();
+        searcher.ClearHistory();
     }
 
     // "setoption name Hash value <MB>"

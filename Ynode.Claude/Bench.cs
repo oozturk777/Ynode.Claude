@@ -34,6 +34,7 @@ public static class Bench
         {
             var pos = new Pos(Positions[i]);
             ttable.Clear();
+            searcher.ClearHistory();
             searcher.StopRequested = false;
             Move best = searcher.Think(ref pos, in limits, [pos.HashKey]);   // no game history
             totalNodes += searcher.Nodes;
