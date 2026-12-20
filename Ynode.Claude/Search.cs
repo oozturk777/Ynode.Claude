@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 
 namespace Ynode.Claude;
 
@@ -32,9 +32,6 @@ public sealed class Searcher
     private const int NullMoveMinDepth = 3;         // not in shallow nodes
     private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
 
-    // History: all values are halved when one passes this (keeps old knowledge from outweighing new)
-    private const int HistoryMax = 1 << 20;
-
     private readonly Action<string> output;
     private readonly Stopwatch clock = new Stopwatch();
 
@@ -42,17 +39,13 @@ public sealed class Searcher
     private PvPath previousPv;
 
     // Positions of the game and of the current search path, for repetition detection
-    private readonly RepetitionHistory history = new RepetitionHistory();
+    private readonly RepetitionHistory repetitions = new RepetitionHistory();
 
     // Transposition table: owned by Engine, shared by all searchers
     private readonly TTable ttable;
 
-    // Killers: two quiet moves per ply that caused a beta cutoff (tried early in sibling nodes)
-    private readonly Move[] killers = new Move[MaxPly * 2];
-
-    // History: [color][from][to], grows by depth * depth when a quiet move causes a beta cutoff.
-    // Kept between searches of a game (halved at each go), cleared on a new game.
-    private readonly int[] quietHistory = new int[2 * 64 * 64];
+    // Killers and quiet history: move ordering learned during the search
+    private readonly History history = new History();
 
     private volatile bool stop;
     private long nodes;
@@ -78,7 +71,7 @@ public sealed class Searcher
     // New game: what was learned about move order in the old game does not apply
     public void ClearHistory()
     {
-        Array.Clear(quietHistory);
+        history.Clear();
     }
 
     // Searches 'pos' within 'limits' and returns the best move (Move.None if there is no legal move).
@@ -89,9 +82,8 @@ public sealed class Searcher
         clock.Restart();
         nodes = 0;
         previousPv.Clear();
-        history.SetGame(gameKeys);
-        Array.Clear(killers);
-        HalveHistory();
+        repetitions.SetGame(gameKeys);
+        history.NewSearch();
         SetTimeLimits(pos.SideToMove, in limits);
 
         // Fallback if even depth 1 is stopped: any legal move
@@ -140,8 +132,8 @@ public sealed class Searcher
 
         // A position seen before on the way here: the side that wants a draw can repeat it again.
         // Not at the root: there a move must be chosen.
-        history.Set(ply, pos.HashKey);
-        if (ply > 0 && history.IsRepetition(ply, pos.FiftyMoveCnt))
+        repetitions.Set(ply, pos.HashKey);
+        if (ply > 0 && repetitions.IsRepetition(ply, pos.FiftyMoveCnt))
         {
             return 0;
         }
@@ -212,8 +204,8 @@ public sealed class Searcher
 
         // The TT move is rebuilt from its key and checked: a wrong or foreign key gives Move.None
         Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
-        var picker = new MovePicker(ttMove, PvMoveAt(ply), killers[ply * 2], killers[ply * 2 + 1],
-                                    quietHistory.AsSpan(pos.SideToMove * 64 * 64, 64 * 64), noisyOnly: false);
+        var picker = new MovePicker(ttMove, PvMoveAt(ply), history.Killer1(ply), history.Killer2(ply),
+                                    history.Quiet(pos.SideToMove), noisyOnly: false);
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
@@ -250,7 +242,7 @@ public sealed class Searcher
                     {
                         if (!move.IsCapture && !move.IsPromotion)
                         {
-                            UpdateQuietCutoff(move, pos.SideToMove, depth, ply);
+                            history.UpdateQuietCutoff(move, pos.SideToMove, depth, ply);
                         }
                         break;   // beta cutoff: the opponent will avoid this line
                     }
@@ -358,34 +350,7 @@ public sealed class Searcher
         return bestScore;
     }
 
-    // --- Move ordering (the order itself is in MovePicker) ---
-
-    // A quiet move caused a beta cutoff: it becomes the first killer of this ply,
-    // and its history grows (deeper cutoffs count more)
-    private void UpdateQuietCutoff(Move move, int color, int depth, int ply)
-    {
-        int k = ply * 2;
-        if (killers[k] != move)
-        {
-            killers[k + 1] = killers[k];
-            killers[k] = move;
-        }
-
-        ref int entry = ref quietHistory[color * 64 * 64 + move.From * 64 + move.To];
-        entry += depth * depth;
-        if (entry >= HistoryMax)
-        {
-            HalveHistory();
-        }
-    }
-
-    private void HalveHistory()
-    {
-        for (int i = 0; i < quietHistory.Length; i++)
-        {
-            quietHistory[i] /= 2;
-        }
-    }
+    // --- Move ordering (the order itself is in MovePicker, killers and history in History) ---
 
     // Move of the previous iteration's PV at this ply (checked by the picker before it is played)
     private Move PvMoveAt(int ply)
