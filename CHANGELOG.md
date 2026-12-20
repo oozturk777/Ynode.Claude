@@ -18,5 +18,10 @@ No Elo test: first version, the base for all later tests.
   (stand pat; all moves when in check), check extension, fifty-move rule,
   mate / stalemate detection, PV move first, MVV-LVA for captures
 - Time control: movetime, wtime/btime/winc/binc/movestogo, infinite, stop
-- Evaluation: material only (P 100, N 320, B 330, R 500, Q 900)
+- Evaluation: material (P 100, N 320, B 330, R 500, Q 900) + piece-square tables
+  built from simple rules (pawn advance, center for minor pieces / queen,
+  rook on 7th, king safety in the middlegame / king to the center in the endgame,
+  blended by game phase)
+  - Check match vs material only: 60 games, 5+0.05, +22 −13 =25, Elo +52 ± 68
+    (sanity check, not an SPRT)
 - UCI: uci, isready, ucinewgame, position, go, stop, quit; debug commands `d`, `perft N`
