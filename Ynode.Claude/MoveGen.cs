@@ -65,7 +65,7 @@ public static class MoveGen
         }
 
         // En passant: our pawns that attack the en passant square
-        int epSquare = pos.EnPassantSquare;
+        int epSquare = pos.EPSquare;
         if (epSquare != Square.None)
         {
             BitBoard attackers = Attacks.Pawn(them, epSquare) & pawns;
@@ -263,7 +263,7 @@ public static class MoveGen
             {
                 flag = MoveFlag.DoublePawnPush;
             }
-            else if (to == pos.EnPassantSquare && captured == Piece.None && Square.File(from) != Square.File(to))
+            else if (to == pos.EPSquare && captured == Piece.None && Square.File(from) != Square.File(to))
             {
                 flag = MoveFlag.EnPassant;
                 captured = Piece.Pawn;
@@ -313,7 +313,7 @@ public static class MoveGen
         if (flag == MoveFlag.EnPassant)
         {
             return piece == Piece.Pawn
-                && to == pos.EnPassantSquare
+                && to == pos.EPSquare
                 && captured == Piece.Pawn
                 && promoted == Piece.None
                 && BitOps.IsSet(Attacks.Pawn(us, from), to);

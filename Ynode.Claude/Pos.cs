@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -29,7 +29,7 @@ public struct Pos
     public int CastlingRights { get; private set; }
     // Square behind a pawn that just moved two squares (e.g. e3 after e2-e4).
     // Square.None (-1) if no en passant capture target exists.
-    public int EnPassantSquare { get; private set; }
+    public int EPSquare { get; private set; }
     public int FiftyMoveCnt { get; private set; }
     public int FullMoveNumber { get; private set; }
     public ulong HashKey { get; private set; }
@@ -172,7 +172,7 @@ public struct Pos
         }
 
         // 4. En passant square ("-" gives Square.None)
-        EnPassantSquare = Square.FromName(parts[3]);
+        EPSquare = Square.FromName(parts[3]);
 
         // 5-6. Move counters, optional in some FENs
         FiftyMoveCnt = parts.Length > 4 ? int.Parse(parts[4]) : 0;
@@ -213,18 +213,18 @@ public struct Pos
             CastlingRights &= ~Castling.BlackLongCastle;
         }
 
-        if (EnPassantSquare != Square.None)
+        if (EPSquare != Square.None)
         {
             // White to move: target on rank 6, black pawn just below it. Black to move: mirrored.
             int them = SideToMove ^ 1;
             int targetRank = SideToMove == Color.White ? 5 : 2;
-            int pawnSquare = SideToMove == Color.White ? EnPassantSquare - 8 : EnPassantSquare + 8;
-            bool valid = EnPassantSquare / 8 == targetRank
-                         && PieceAt(EnPassantSquare) == Piece.None
+            int pawnSquare = SideToMove == Color.White ? EPSquare - 8 : EPSquare + 8;
+            bool valid = EPSquare / 8 == targetRank
+                         && PieceAt(EPSquare) == Piece.None
                          && HasPiece(them, Piece.Pawn, pawnSquare);
             if (!valid)
             {
-                EnPassantSquare = Square.None;
+                EPSquare = Square.None;
             }
         }
     }
@@ -251,9 +251,9 @@ public struct Pos
 
         hash ^= Zobrist.CastlingKey(CastlingRights);
 
-        if (EnPassantSquare != Square.None)
+        if (EPSquare != Square.None)
         {
-            hash ^= Zobrist.EnPassantKey(Square.File(EnPassantSquare));
+            hash ^= Zobrist.EnPassantKey(Square.File(EPSquare));
         }
 
         if (SideToMove == Color.Black)
@@ -270,7 +270,7 @@ public struct Pos
     // 'undo' receives the state that UnmakeMove needs to take the move back.
     public void MakeMove(Move move, out UndoInfo undo)
     {
-        undo = new UndoInfo(CastlingRights, EnPassantSquare, FiftyMoveCnt, HashKey);
+        undo = new UndoInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
 
         int us = SideToMove;
         int them = us ^ 1;
@@ -281,9 +281,9 @@ public struct Pos
         ulong hash = HashKey;
 
         // Take the old en passant and castling keys out of the hash
-        if (EnPassantSquare != Square.None)
+        if (EPSquare != Square.None)
         {
-            hash ^= Zobrist.EnPassantKey(Square.File(EnPassantSquare));
+            hash ^= Zobrist.EnPassantKey(Square.File(EPSquare));
         }
         hash ^= Zobrist.CastlingKey(CastlingRights);
 
@@ -319,12 +319,12 @@ public struct Pos
         // 5. En passant square: only right after a double pawn push
         if (flag == MoveFlag.DoublePawnPush)
         {
-            EnPassantSquare = (from + to) / 2;
-            hash ^= Zobrist.EnPassantKey(Square.File(EnPassantSquare));
+            EPSquare = (from + to) / 2;
+            hash ^= Zobrist.EnPassantKey(Square.File(EPSquare));
         }
         else
         {
-            EnPassantSquare = Square.None;
+            EPSquare = Square.None;
         }
 
         // 6. Castling rights
@@ -389,7 +389,7 @@ public struct Pos
         }
 
         CastlingRights = undo.CastlingRights;
-        EnPassantSquare = undo.EnPassantSquare;
+        EPSquare = undo.EPSquare;
         FiftyMoveCnt = undo.FiftyMoveCnt;
         HashKey = undo.HashKey;
     }
@@ -399,13 +399,13 @@ public struct Pos
     // - FiftyMoveCnt = 0: a pass is not a real move, so repetition detection must not look back across it
     public void MakeNullMove(out UndoInfo undo)
     {
-        undo = new UndoInfo(CastlingRights, EnPassantSquare, FiftyMoveCnt, HashKey);
+        undo = new UndoInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
         ulong hash = HashKey;
 
-        if (EnPassantSquare != Square.None)
+        if (EPSquare != Square.None)
         {
-            hash ^= Zobrist.EnPassantKey(Square.File(EnPassantSquare));
-            EnPassantSquare = Square.None;
+            hash ^= Zobrist.EnPassantKey(Square.File(EPSquare));
+            EPSquare = Square.None;
         }
 
         FiftyMoveCnt = 0;
@@ -419,7 +419,7 @@ public struct Pos
     public void UnmakeNullMove(in UndoInfo undo)
     {
         SideToMove ^= 1;
-        EnPassantSquare = undo.EnPassantSquare;
+        EPSquare = undo.EPSquare;
         FiftyMoveCnt = undo.FiftyMoveCnt;
         HashKey = undo.HashKey;
     }
@@ -562,7 +562,7 @@ public struct Pos
             }
         }
 
-        sb.Append(' ').Append(Square.ToName(EnPassantSquare));
+        sb.Append(' ').Append(Square.ToName(EPSquare));
         sb.Append(' ').Append(FiftyMoveCnt);
         sb.Append(' ').Append(FullMoveNumber);
 
@@ -649,7 +649,7 @@ public struct Pos
         pieceAllBB = 0;
         SideToMove = Color.White;
         CastlingRights = Castling.None;
-        EnPassantSquare = Square.None;
+        EPSquare = Square.None;
         FiftyMoveCnt = 0;
         FullMoveNumber = 1;
         HashKey = 0;

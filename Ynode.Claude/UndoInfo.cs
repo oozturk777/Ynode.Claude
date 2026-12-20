@@ -6,14 +6,14 @@ namespace Ynode.Claude;
 public readonly struct UndoInfo
 {
     public int CastlingRights { get; }
-    public int EnPassantSquare { get; }
+    public int EPSquare { get; }
     public int FiftyMoveCnt { get; }
     public ulong HashKey { get; }
 
-    public UndoInfo(int castlingRights, int enPassantSquare, int fiftyMoveCnt, ulong hashKey)
+    public UndoInfo(int castlingRights, int epSquare, int fiftyMoveCnt, ulong hashKey)
     {
         CastlingRights = castlingRights;
-        EnPassantSquare = enPassantSquare;
+        EPSquare = epSquare;
         FiftyMoveCnt = fiftyMoveCnt;
         HashKey = hashKey;
     }
