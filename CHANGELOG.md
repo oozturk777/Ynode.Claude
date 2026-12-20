@@ -4,6 +4,21 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 (`Ynode.Claude_0001`), the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
 Every version after 0001 is accepted only after an Elo test against the previous one.
 
+## 0003 – Null move, staged move generation, killers and history (2026-12-20)
+
+Test vs 0002: +176 ± 62 Elo after 120 games; SPRT (0, 10) stopped early at LLR 1.87 with a clear lead (details in the release notes).
+
+- Null move pruning: R = 3, from depth 3, not in check or without pieces,
+  not twice in a row; a mate found after the pass is not trusted
+- Staged move generation (`MovePicker`): TT move, PV move, captures by MVV-LVA,
+  killers, quiet moves by history; quiet moves are generated only when needed
+- `MoveGen.MoveFromKey` / `IsPseudoLegal`: TT moves and killers are checked
+  before they are played (cross-checked against the generator on 82,339 positions)
+- Killer moves (two per ply) and quiet history (`History` class): history grows by
+  depth² on a quiet beta cutoff, halved at each `go`, cleared by `ucinewgame`
+- Renames: `BitOps.GetBit` → `IsSet`, `EnPassantSquare` → `EPSquare`
+- Bench: 899762
+
 ## 0002 – Transposition table, repetition detection (2026-12-20)
 
 Test vs 0001: +195 ± 69 Elo, SPRT (0, 10) passed after 53 games (details in the release notes).

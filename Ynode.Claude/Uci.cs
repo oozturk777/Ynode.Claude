@@ -7,7 +7,7 @@ namespace Ynode.Claude;
 public static class Uci
 {
     public const string Name = "Ynode.Claude";
-    public const string Version = "0003-dev";   // 0001, 0002, ...: same number as the git tag and the build folder; "-dev" while in progress
+    public const string Version = "0003";   // 0001, 0002, ...: same number as the git tag and the build folder; "-dev" while in progress
     public const string Author = "Orhan Öztürk Supported By Claude";
 
     public static void Run()

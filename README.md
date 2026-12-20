@@ -6,7 +6,7 @@ Author: Orhan Öztürk, supported by Claude.
 
 ## Status
 
-Version **0002**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
+Version **0003**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
 and the [Releases](../../releases) page for each version's test result against the previous one.
 Every new version is accepted only after an Elo test against the previous one.
 
