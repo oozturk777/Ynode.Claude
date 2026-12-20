@@ -6,12 +6,14 @@ Author: Orhan Öztürk, supported by Claude.
 
 ## Status
 
-Version **0001**: the starting point. See [CHANGELOG.md](CHANGELOG.md) for what each version contains.
-From now on every new version is accepted only after an Elo test against the previous one.
+Version **0002**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
+and the [Releases](../../releases) page for each version's test result against the previous one.
+Every new version is accepted only after an Elo test against the previous one.
 
 - Bitboards with magic bitboard sliders, make/unmake, incremental Zobrist hashing
 - Pseudo-legal move generation, verified with perft
 - Iterative deepening alpha-beta search with quiescence search and time control
+- Transposition table and repetition detection
 - Hand-made evaluation: material + rule-based piece-square tables
 
 ## Using the engine
@@ -21,12 +23,15 @@ Download `Ynode.Claude.exe` from the [Releases](../../releases) page and add it 
 
 Requires the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64).
 
-Besides the standard UCI commands the engine understands two debug commands:
+UCI option: `Hash` (MB, default 16).
 
-| Command   | Effect                                   |
-|-----------|------------------------------------------|
-| `d`       | print the current position and its FEN   |
-| `perft N` | count leaf nodes to depth N, per move    |
+Besides the standard UCI commands the engine understands these debug commands:
+
+| Command         | Effect                                                      |
+|-----------------|-------------------------------------------------------------|
+| `d`             | print the current position and its FEN                      |
+| `perft N`       | count leaf nodes to depth N, per move                       |
+| `bench [depth]` | search fixed positions (default depth 5), print total nodes |
 
 ## Building
 

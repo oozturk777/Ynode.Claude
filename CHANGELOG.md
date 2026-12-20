@@ -4,6 +4,21 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 (`Ynode.Claude_0001`), the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
 Every version after 0001 is accepted only after an Elo test against the previous one.
 
+## 0002 – Transposition table, repetition detection (2026-12-20)
+
+Test vs 0001: +195 ± 69 Elo, SPRT (0, 10) passed after 53 games (details in the release notes).
+
+- Transposition table (`TTable`): native memory aligned to the cache line, 1 MB – 64 GB,
+  any size; lock-free 16-byte entries (key ^ data check) ready to be shared by several threads;
+  cutoffs by bound, TT move ordered first, mate scores stored relative to the node;
+  UCI option `Hash` (default 16 MB), cleared by `ucinewgame`
+- Repetition detection (`RepetitionHistory`): game positions from the `position` command
+  plus the search path; a repeated position scores as a draw (not at the root)
+- `PvPath`: every search call fills the best line it is given (replaces the triangular PV table)
+- Generic `InlineArray128` / `InlineArray256`, size checked at compile time
+- `bench [depth]` command: fixed positions, total node count
+- Bench: 1422552
+
 ## 0001 – Starting point (2026-12-17)
 
 No Elo test: first version, the base for all later tests.
