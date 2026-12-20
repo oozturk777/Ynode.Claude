@@ -10,12 +10,37 @@ Version **0003**. See [CHANGELOG.md](CHANGELOG.md) for what each version contain
 and the [Releases](../../releases) page for each version's test result against the previous one.
 Every new version is accepted only after an Elo test against the previous one.
 
+**Board and moves**
 - Bitboards with magic bitboard sliders, make/unmake, incremental Zobrist hashing
-- Pseudo-legal move generation, verified with perft
-- Iterative deepening alpha-beta search with quiescence search and time control
-- Transposition table and repetition detection
-- Null move pruning, staged move generation, killer moves and history heuristic
-- Hand-made evaluation: material + rule-based piece-square tables
+- Pseudo-legal move generation (noisy and quiet moves separately), verified with perft
+- Single-move checks (`IsPseudoLegal`) for TT moves and killers, cross-checked against the generator
+
+**Search**
+- Iterative deepening, alpha-beta (negamax, fail-soft), quiescence search
+- Check extension, fifty-move rule, repetition detection (game history + search path)
+- Transposition table: 1 MB – 64 GB, lock-free entries ready for several threads
+- Null move pruning (R = 3)
+
+**Move ordering**
+- Staged move generation: TT move → PV move → captures (MVV-LVA) → killers → quiet moves
+- Killer moves (two per ply) and quiet history
+
+**Evaluation**
+- Hand-made: material + rule-based piece-square tables, blended by game phase
+
+**Time control**
+- movetime, wtime/btime/winc/binc/movestogo, infinite
+
+**Strength** (each version tested against the previous one, 5 s + 0.5 s)
+
+| Version | vs previous | Elo |
+|---|---|---|
+| 0003 | 0002 | +176 ± 62 |
+| 0002 | 0001 | +195 ± 69 |
+| 0001 | material only | +52 ± 68 |
+
+**Planned next**: PVS and late move reductions, then more pruning (futility, reverse futility),
+aspiration windows, SEE, a better evaluation and later an own NNUE.
 
 ## Using the engine
 
