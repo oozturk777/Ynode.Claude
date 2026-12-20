@@ -1,4 +1,4 @@
-﻿using System.Numerics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Ynode.Claude;
@@ -35,7 +35,7 @@ public static class BitOps
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool GetBit(BitBoard bb, int square)
+    public static bool IsSet(BitBoard bb, int square)
     {
         return ((bb >> square) & 1) != 0;
     }
@@ -150,7 +150,7 @@ public static class BitOps
             Console.Write($" {rank + 1}  ");
             for (int file = 0; file < 8; file++)
             {
-                Console.Write(GetBit(bb, Square.Make(file, rank)) ? "x " : ". ");
+                Console.Write(IsSet(bb, Square.Make(file, rank)) ? "x " : ". ");
             }
             Console.WriteLine();
         }

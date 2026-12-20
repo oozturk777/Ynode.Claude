@@ -110,7 +110,7 @@ public static class MoveGen
             int to = BitOps.PopLsb(ref targets);
             int from = to - offset;
             int captured = pos.PieceAt(to);
-            if (BitOps.GetBit(promotionRank, to))
+            if (BitOps.IsSet(promotionRank, to))
             {
                 AddPromotions(ref list, from, to, captured);
             }
@@ -190,49 +190,202 @@ public static class MoveGen
 
     // --- Castling ---
 
-    // Needs: the right, empty squares between king and rook, king not in check,
-    // and the square the king passes over not attacked. The target square is
-    // checked by the caller (InCheck after MakeMove), like every other move.
     private static void GenerateCastling(in Pos pos, ref MoveList list)
     {
         int us = pos.SideToMove;
+        int kingFrom = us == Color.White ? Square.E1 : Square.E8;
+
+        if (CanCastle(in pos, us, shortSide: true))
+        {
+            list.Add(new Move(kingFrom, kingFrom + 2, Piece.King, flag: MoveFlag.ShortCastle));
+        }
+        if (CanCastle(in pos, us, shortSide: false))
+        {
+            list.Add(new Move(kingFrom, kingFrom - 2, Piece.King, flag: MoveFlag.LongCastle));
+        }
+    }
+
+    // Needs: the right, empty squares between king and rook, king not in check,
+    // and the square the king passes over not attacked. The target square is
+    // checked by the caller (InCheck after MakeMove), like every other move.
+    // (The right implies king and rook on their start squares: see Pos.RemoveImpossibleRights.)
+    private static bool CanCastle(in Pos pos, int us, bool shortSide)
+    {
         int them = us ^ 1;
-        int rights = pos.CastlingRights;
+        int kingFrom = us == Color.White ? Square.E1 : Square.E8;
+        int right = us == Color.White
+            ? (shortSide ? Castling.WhiteShortCastle : Castling.WhiteLongCastle)
+            : (shortSide ? Castling.BlackShortCastle : Castling.BlackLongCastle);
+
+        if ((pos.CastlingRights & right) == 0)
+        {
+            return false;
+        }
+
+        // Squares between king and rook: f,g (short) or b,c,d (long); passed square: f or d
+        BitBoard between = shortSide
+            ? BitOps.SquareBB(kingFrom + 1) | BitOps.SquareBB(kingFrom + 2)
+            : BitOps.SquareBB(kingFrom - 1) | BitOps.SquareBB(kingFrom - 2) | BitOps.SquareBB(kingFrom - 3);
+        int passed = shortSide ? kingFrom + 1 : kingFrom - 1;
+
+        return (pos.Occupied() & between) == 0
+            && !pos.IsSquareAttackedBy(them, kingFrom)
+            && !pos.IsSquareAttackedBy(them, passed);
+    }
+
+    // --- Single move checks (staged move generation) ---
+    // A move from the transposition table or a killer was not generated in this position:
+    // before it is played it must be checked. IsPseudoLegal(m) is true exactly when
+    // the generator would produce m here (the test project checks this on many positions).
+
+    // Builds the full move for a TT move key (from, to, promoted) from the board.
+    // Move.None if no such pseudo-legal move exists in this position.
+    public static Move MoveFromKey(in Pos pos, int key)
+    {
+        int from = key & 0x3F;
+        int to = (key >> 6) & 0x3F;
+        int promoted = (key >> 12) & 7;
+        int us = pos.SideToMove;
+
+        if (pos.ColorAt(from) != us)
+        {
+            return Move.None;
+        }
+
+        int piece = pos.PieceAt(from);
+        int captured = pos.PieceAt(to);
+        int flag = MoveFlag.Normal;
+
+        if (piece == Piece.Pawn)
+        {
+            int distance = to - from;
+            if (distance == 16 || distance == -16)
+            {
+                flag = MoveFlag.DoublePawnPush;
+            }
+            else if (to == pos.EnPassantSquare && captured == Piece.None && Square.File(from) != Square.File(to))
+            {
+                flag = MoveFlag.EnPassant;
+                captured = Piece.Pawn;
+            }
+        }
+        else if (piece == Piece.King)
+        {
+            if (to - from == 2)
+            {
+                flag = MoveFlag.ShortCastle;
+            }
+            else if (to - from == -2)
+            {
+                flag = MoveFlag.LongCastle;
+            }
+        }
+
+        var move = new Move(from, to, piece, captured, promoted, flag);
+        return IsPseudoLegal(in pos, move) ? move : Move.None;
+    }
+
+    // True if 'move' (all fields: pieces and flag too) is a pseudo-legal move in 'pos'
+    public static bool IsPseudoLegal(in Pos pos, Move move)
+    {
+        if (move == Move.None)
+        {
+            return false;
+        }
+
+        int us = pos.SideToMove;
+        int them = us ^ 1;
+        int from = move.From;
+        int to = move.To;
+        int piece = move.MovingPiece;
+        int captured = move.CapturedPiece;
+        int promoted = move.PromotionPiece;
+        int flag = move.Flag;
         BitBoard occupied = pos.Occupied();
 
-        if (us == Color.White)
+        // Our piece of this type on 'from'
+        if (pos.ColorAt(from) != us || pos.PieceAt(from) != piece)
         {
-            if ((rights & Castling.WhiteShortCastle) != 0
-                && (occupied & (BitOps.SquareBB(Square.F1) | BitOps.SquareBB(Square.G1))) == 0
-                && !pos.IsSquareAttackedBy(them, Square.E1)
-                && !pos.IsSquareAttackedBy(them, Square.F1))
-            {
-                list.Add(new Move(Square.E1, Square.G1, Piece.King, flag: MoveFlag.ShortCastle));
-            }
-            if ((rights & Castling.WhiteLongCastle) != 0
-                && (occupied & (BitOps.SquareBB(Square.B1) | BitOps.SquareBB(Square.C1) | BitOps.SquareBB(Square.D1))) == 0
-                && !pos.IsSquareAttackedBy(them, Square.E1)
-                && !pos.IsSquareAttackedBy(them, Square.D1))
-            {
-                list.Add(new Move(Square.E1, Square.C1, Piece.King, flag: MoveFlag.LongCastle));
-            }
+            return false;
         }
-        else
+
+        // En passant: the target square is empty, the captured pawn stands behind it
+        if (flag == MoveFlag.EnPassant)
         {
-            if ((rights & Castling.BlackShortCastle) != 0
-                && (occupied & (BitOps.SquareBB(Square.F8) | BitOps.SquareBB(Square.G8))) == 0
-                && !pos.IsSquareAttackedBy(them, Square.E8)
-                && !pos.IsSquareAttackedBy(them, Square.F8))
-            {
-                list.Add(new Move(Square.E8, Square.G8, Piece.King, flag: MoveFlag.ShortCastle));
-            }
-            if ((rights & Castling.BlackLongCastle) != 0
-                && (occupied & (BitOps.SquareBB(Square.B8) | BitOps.SquareBB(Square.C8) | BitOps.SquareBB(Square.D8))) == 0
-                && !pos.IsSquareAttackedBy(them, Square.E8)
-                && !pos.IsSquareAttackedBy(them, Square.D8))
-            {
-                list.Add(new Move(Square.E8, Square.C8, Piece.King, flag: MoveFlag.LongCastle));
-            }
+            return piece == Piece.Pawn
+                && to == pos.EnPassantSquare
+                && captured == Piece.Pawn
+                && promoted == Piece.None
+                && BitOps.IsSet(Attacks.Pawn(us, from), to);
         }
+
+        // The captured piece must be what stands on 'to', and an enemy
+        if (pos.PieceAt(to) != captured)
+        {
+            return false;
+        }
+        if (captured != Piece.None && pos.ColorAt(to) != them)
+        {
+            return false;
+        }
+
+        if (piece == Piece.Pawn)
+        {
+            int up = us == Color.White ? 8 : -8;
+            BitBoard promotionRank = us == Color.White ? BitOps.Rank8 : BitOps.Rank1;
+            bool promotes = BitOps.IsSet(promotionRank, to);
+
+            if (promotes ? promoted < Piece.Knight || promoted > Piece.Queen : promoted != Piece.None)
+            {
+                return false;
+            }
+
+            if (flag == MoveFlag.DoublePawnPush)
+            {
+                int startRank = us == Color.White ? 1 : 6;
+                return captured == Piece.None
+                    && Square.Rank(from) == startRank
+                    && to == from + 2 * up
+                    && !BitOps.IsSet(occupied, from + up);
+            }
+            if (flag != MoveFlag.Normal)
+            {
+                return false;
+            }
+
+            return captured == Piece.None
+                ? to == from + up                                  // push onto an empty square
+                : BitOps.IsSet(Attacks.Pawn(us, from), to);       // diagonal capture
+        }
+
+        if (promoted != Piece.None)
+        {
+            return false;
+        }
+
+        if (flag == MoveFlag.ShortCastle || flag == MoveFlag.LongCastle)
+        {
+            int kingFrom = us == Color.White ? Square.E1 : Square.E8;
+            bool shortSide = flag == MoveFlag.ShortCastle;
+            return piece == Piece.King
+                && from == kingFrom
+                && to == (shortSide ? kingFrom + 2 : kingFrom - 2)
+                && CanCastle(in pos, us, shortSide);
+        }
+        if (flag != MoveFlag.Normal)
+        {
+            return false;
+        }
+
+        BitBoard targets = piece switch
+        {
+            Piece.Knight => Attacks.Knight(from),
+            Piece.Bishop => Attacks.Bishop(from, occupied),
+            Piece.Rook => Attacks.Rook(from, occupied),
+            Piece.Queen => Attacks.Queen(from, occupied),
+            Piece.King => Attacks.King(from),
+            _ => 0
+        };
+        return BitOps.IsSet(targets, to);
     }
 }

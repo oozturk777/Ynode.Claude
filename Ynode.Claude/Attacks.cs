@@ -297,7 +297,7 @@ public static class Attacks
             {
                 int to = Square.Make(file, rank);
                 BitOps.SetBit(ref attacks, to);
-                if (BitOps.GetBit(occupied, to))
+                if (BitOps.IsSet(occupied, to))
                 {
                     break;
                 }
