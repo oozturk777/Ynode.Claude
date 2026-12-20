@@ -40,7 +40,7 @@ Started from a console it opens a small window; started by a GUI (input redirect
 
 ## License
 
-GNU General Public License v3.0, see [LICENSE](LICENSE).
+GNU General Public License v3.0, see [LICENSE.txt](LICENSE.txt).
 
 ## Versions
 
