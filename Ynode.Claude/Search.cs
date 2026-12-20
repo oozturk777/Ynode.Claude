@@ -32,6 +32,11 @@ public sealed class Searcher
     private const int NullMoveMinDepth = 3;         // not in shallow nodes
     private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
 
+    // Aspiration windows: from this depth each iteration starts with a narrow window around the last score
+    private const int AspirationMinDepth = 4;
+    private const int AspirationWindow = 25;        // half width in centipawns; doubled after each fail
+    private const int AspirationMaxWindow = 1000;   // wider than this: search with the full window
+
     private readonly Action<string> output;
     private readonly Stopwatch clock = new Stopwatch();
 
@@ -95,10 +100,11 @@ public sealed class Searcher
 
         int maxDepth = limits.Depth > 0 ? Math.Min(limits.Depth, MaxPly - 1) : MaxPly - 1;
         var rootPv = new PvPath();
+        int score = 0;
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
-            int score = Search(ref pos, depth, 0, -Infinity, Infinity, ref rootPv, true);
+            score = AspirationSearch(ref pos, depth, score, ref rootPv);
             if (stop)
             {
                 break;   // unfinished iteration: keep the result of the previous one
@@ -121,6 +127,53 @@ public sealed class Searcher
         }
 
         return bestMove;
+    }
+
+    // One iteration of iterative deepening. The score rarely moves far from the last iteration's,
+    // so the root is searched with a narrow window around it: more cutoffs, fewer nodes.
+    // If the result falls outside the window it is only a bound: widen that side and search again.
+    // Only a result inside the window is exact and comes with a full PV.
+    private int AspirationSearch(ref Pos pos, int depth, int lastScore, ref PvPath rootPv)
+    {
+        int window = AspirationWindow;
+        int alpha = -Infinity;
+        int beta = Infinity;
+
+        // Not in the first iterations (the score is still unstable) and not around mate scores
+        if (depth >= AspirationMinDepth && Math.Abs(lastScore) < MateBound)
+        {
+            alpha = Math.Max(lastScore - window, -Infinity);
+            beta = Math.Min(lastScore + window, Infinity);
+        }
+
+        while (true)
+        {
+            int score = Search(ref pos, depth, 0, alpha, beta, ref rootPv, true);
+            if (stop)
+            {
+                return score;
+            }
+
+            if (score > alpha && score < beta)
+            {
+                return score;   // inside the window: exact
+            }
+
+            window *= 2;
+            if (window > AspirationMaxWindow)
+            {
+                alpha = -Infinity;   // the score jumps a lot: give up the window
+                beta = Infinity;
+            }
+            else if (score <= alpha)
+            {
+                alpha = Math.Max(score - window, -Infinity);   // fail low: the position is worse than expected
+            }
+            else
+            {
+                beta = Math.Min(score + window, Infinity);     // fail high: better than expected
+            }
+        }
     }
 
     // Alpha-beta in negamax form (fail-soft). Score is from the side to move's point of view.
