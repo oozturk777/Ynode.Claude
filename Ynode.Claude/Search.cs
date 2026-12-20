@@ -32,11 +32,6 @@ public sealed class Searcher
     private const int NullMoveMinDepth = 3;         // not in shallow nodes
     private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
 
-    // Move ordering scores
-    private const int TTMoveScore = 1 << 21;        // best move stored in the transposition table
-    private const int PvMoveScore = 1 << 20;        // move from the previous iteration's PV
-    private const int NoisyScore = 1 << 16;         // captures and queen promotions before quiet moves
-
     private readonly Action<string> output;
     private readonly Stopwatch clock = new Stopwatch();
 
@@ -197,20 +192,17 @@ public sealed class Searcher
             }
         }
 
-        var moves = new MoveList();
-        MoveGen.GenerateAll(in pos, ref moves);
-        Span<int> scores = stackalloc int[moves.Count];
-        ScoreMoves(ref moves, scores, ttMoveKey, PvMoveAt(ply));
+        // The TT move is rebuilt from its key and checked: a wrong or foreign key gives Move.None
+        Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
+        var picker = new MovePicker(ttMove, PvMoveAt(ply), noisyOnly: false);
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
         int legalMoves = 0;
+        Move move;
 
-        for (int i = 0; i < moves.Count; i++)
+        while ((move = picker.Next(in pos)) != Move.None)
         {
-            PickNext(ref moves, scores, i);
-            Move move = moves[i];
-
             pos.MakeMove(move, out UndoInfo undo);
             if (pos.InCheck(pos.SideToMove ^ 1))
             {
@@ -276,12 +268,10 @@ public sealed class Searcher
 
         bool inCheck = pos.InCheck(pos.SideToMove);
         int bestScore;
-        var moves = new MoveList();
 
         if (inCheck)
         {
             bestScore = -Infinity;
-            MoveGen.GenerateAll(in pos, ref moves);
         }
         else
         {
@@ -296,19 +286,16 @@ public sealed class Searcher
                 alpha = standPat;
             }
             bestScore = standPat;
-            MoveGen.GenerateNoisy(in pos, ref moves);
         }
 
-        Span<int> scores = stackalloc int[moves.Count];
-        ScoreMoves(ref moves, scores, 0, Move.None);
+        // In check: all moves (a check must be answered); otherwise noisy moves only
+        var picker = new MovePicker(Move.None, Move.None, noisyOnly: !inCheck);
         int legalMoves = 0;
         var childPv = new PvPath();
+        Move move;
 
-        for (int i = 0; i < moves.Count; i++)
+        while ((move = picker.Next(in pos)) != Move.None)
         {
-            PickNext(ref moves, scores, i);
-            Move move = moves[i];
-
             pos.MakeMove(move, out UndoInfo undo);
             if (pos.InCheck(pos.SideToMove ^ 1))
             {
@@ -348,62 +335,9 @@ public sealed class Searcher
         return bestScore;
     }
 
-    // --- Move ordering ---
+    // --- Move ordering (the order itself is in MovePicker) ---
 
-    // TT move first, then the PV move, then captures (most valuable victim, least valuable attacker), then the rest.
-    // The TT move is only matched against generated moves: a wrong or foreign key can never be played.
-    private static void ScoreMoves(ref MoveList moves, scoped Span<int> scores, int ttMoveKey, Move pvMove)
-    {
-        for (int i = 0; i < moves.Count; i++)
-        {
-            Move move = moves[i];
-            int score = 0;
-
-            if (ttMoveKey != 0 && move.Key == ttMoveKey)
-            {
-                score = TTMoveScore;
-            }
-            else if (move == pvMove)
-            {
-                score = PvMoveScore;
-            }
-            else
-            {
-                if (move.IsCapture)
-                {
-                    // victim * 8 - attacker: QxP < PxQ; piece indices Pawn = 0 .. Queen = 4
-                    score += NoisyScore + (move.CapturedPiece + 1) * 8 - move.MovingPiece;
-                }
-                if (move.PromotionPiece == Piece.Queen)
-                {
-                    score += NoisyScore + 64;
-                }
-            }
-
-            scores[i] = score;
-        }
-    }
-
-    // Selection sort, one step: brings the best remaining move to 'index'.
-    // Cheap because a cutoff usually comes after a few moves.
-    private static void PickNext(ref MoveList moves, scoped Span<int> scores, int index)
-    {
-        int best = index;
-        for (int i = index + 1; i < moves.Count; i++)
-        {
-            if (scores[i] > scores[best])
-            {
-                best = i;
-            }
-        }
-
-        if (best != index)
-        {
-            moves.Swap(index, best);
-            (scores[index], scores[best]) = (scores[best], scores[index]);
-        }
-    }
-
+    // Move of the previous iteration's PV at this ply (checked by the picker before it is played)
     private Move PvMoveAt(int ply)
     {
         return ply < previousPv.Length ? previousPv[ply] : Move.None;
