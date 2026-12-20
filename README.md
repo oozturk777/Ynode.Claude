@@ -14,6 +14,7 @@ Every new version is accepted only after an Elo test against the previous one.
 - Pseudo-legal move generation, verified with perft
 - Iterative deepening alpha-beta search with quiescence search and time control
 - Transposition table and repetition detection
+- Null move pruning, staged move generation, killer moves and history heuristic
 - Hand-made evaluation: material + rule-based piece-square tables
 
 ## Using the engine
@@ -51,3 +52,88 @@ GNU General Public License v3.0, see [LICENSE.txt](LICENSE.txt).
 
 Versions are numbered 0001, 0002, ... The same number is used for the git tag and release
 (`Ynode.Claude_0001`) and the UCI name (`id name Ynode.Claude 0001`).
+
+## Release notes
+
+All versions, newest first. The same text is on each version's [release](../../releases) page.
+
+### Ynode.Claude 0003
+
+Null move pruning, staged move generation, killer moves and history heuristic.
+
+#### Changes
+- Null move pruning (R = 3, from depth 3; not in check or without pieces, not twice in a row)
+- Staged move generation (`MovePicker`): TT move → PV move → captures (MVV-LVA) → killers → quiet moves by history
+- TT moves and killers are checked with `IsPseudoLegal` before they are played
+  (cross-checked against the move generator on 82,339 positions)
+- Killer moves (two per ply) and quiet history (`History` class)
+- Bench: 899762
+
+#### Test vs 0002
+
+| | |
+|---|---|
+| Games | 120 |
+| Result (W – L – D) | 76 – 20 – 24 |
+| Score | 73.3 % |
+| Elo | +176 ± 62 |
+| Without time forfeits | 63 – 16 – 24, ≈ +171 Elo |
+| Time control | 5 s + 0.5 s, Hash 32 MB, Karpov.pgn openings |
+| SPRT (0, 10) | stopped early at LLR 1.87 (bounds ±2.94) with a clear lead |
+
+Note: 17 games were lost on time (13 by 0002, 4 by 0003). Most came while other heavy
+processes were running on the test machine; without them the result is about the same.
+
+---
+
+### Ynode.Claude 0002
+
+Transposition table and repetition detection.
+
+#### Changes
+- Transposition table (`TTable`): native memory aligned to the cache line, 1 MB – 64 GB;
+  lock-free 16-byte entries ready to be shared by several threads; cutoffs by bound,
+  TT move ordered first, mate scores stored relative to the node
+- UCI option `Hash` (default 16 MB), cleared by `ucinewgame`
+- Repetition detection: game positions plus the search path; a repeated position scores as a draw
+- `PvPath`: every search call fills the best line it is given (replaces the triangular PV table)
+- `bench [depth]` command: fixed positions, total node count
+- Bench: 1422552
+
+#### Test vs 0001
+
+| | |
+|---|---|
+| Games | 53 |
+| Result (W – L – D) | 28 – 1 – 24 |
+| Score | 75.5 % |
+| Elo | +195 ± 69 |
+| Time control | 5 s + 0.5 s, Hash 32 MB, Karpov.pgn openings |
+| SPRT (0, 10) | H1 accepted, LLR 2.96 (bounds ±2.94) |
+
+---
+
+### Ynode.Claude 0001 – Starting point
+
+First version, the base for all later tests.
+
+#### Contents
+- Board: bitboard position with make/unmake, incremental Zobrist hash, castling and en passant, FEN in/out
+- Attacks: knight / king / pawn tables, magic bitboards for sliders
+- Move generation: pseudo-legal, noisy and quiet moves separately; perft verified on the standard positions
+- Search: iterative deepening, alpha-beta (negamax, fail-soft), quiescence, check extension,
+  fifty-move rule, mate / stalemate detection, PV move first, MVV-LVA for captures
+- Time control: movetime, wtime/btime/winc/binc/movestogo, infinite, stop
+- Evaluation: material (P 100, N 320, B 330, R 500, Q 900) + rule-based piece-square tables,
+  blended by game phase
+- UCI: uci, isready, ucinewgame, position, go, stop, quit; debug commands `d`, `perft N`
+
+#### Test
+
+| | |
+|---|---|
+| Opponent | material-only evaluation (sanity check, not an SPRT) |
+| Games | 60 |
+| Result (W – L – D) | 22 – 13 – 25 |
+| Elo | +52 ± 68 |
+| Time control | 5 s + 0.05 s |
