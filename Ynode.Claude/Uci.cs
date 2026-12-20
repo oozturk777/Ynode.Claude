@@ -1,0 +1,173 @@
+using System.Text;
+
+namespace Ynode.Claude;
+
+// UCI protocol: reads commands from stdin, answers on stdout.
+// Only parses text; all chess work is done by Engine.
+public static class Uci
+{
+    public const string Name = "Ynode.Claude";
+    public const string Version = "0001";   // 0001, 0002, ...: same number as the git tag and the build folder
+    public const string Author = "Orhan Öztürk Supported By Claude";
+
+    public static void Run()
+    {
+        // UTF-8 without BOM, so "Ö" in the author name reaches the GUI correctly
+        Console.OutputEncoding = new UTF8Encoding(false);
+
+        var engine = new Engine(Send);
+
+        string? line;
+        while ((line = Console.ReadLine()) != null)
+        {
+            string[] tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (tokens.Length == 0)
+            {
+                continue;
+            }
+
+            switch (tokens[0])
+            {
+                case "uci":
+                    Send($"id name {Name} {Version}");
+                    Send($"id author {Author}");
+                    Send("uciok");
+                    break;
+
+                case "isready":
+                    Send("readyok");
+                    break;
+
+                case "ucinewgame":
+                    engine.NewGame();
+                    break;
+
+                case "position":
+                    HandlePosition(engine, tokens);
+                    break;
+
+                case "go":
+                    engine.Go(ParseGo(tokens));
+                    break;
+
+                case "stop":
+                    engine.Stop();
+                    break;
+
+                case "quit":
+                    engine.Stop();
+                    return;
+
+                // --- Debug commands (not part of UCI) ---
+
+                case "d":
+                    engine.Print();
+                    break;
+
+                case "perft":
+                    if (tokens.Length > 1 && int.TryParse(tokens[1], out int depth) && depth > 0)
+                    {
+                        engine.Perft(depth);
+                    }
+                    break;
+
+                default:
+                    // Unknown commands are ignored, as the UCI standard requires
+                    break;
+            }
+        }
+
+        engine.Stop();   // stdin closed
+    }
+
+    // position startpos [moves m1 m2 ...]
+    // position fen <6 fields> [moves m1 m2 ...]
+    private static void HandlePosition(Engine engine, string[] tokens)
+    {
+        if (tokens.Length < 2)
+        {
+            return;
+        }
+
+        int movesIndex = Array.IndexOf(tokens, "moves");
+        int fenEnd = movesIndex >= 0 ? movesIndex : tokens.Length;
+
+        string fen;
+        if (tokens[1] == "startpos")
+        {
+            fen = Pos.StartFen;
+        }
+        else if (tokens[1] == "fen" && fenEnd > 2)
+        {
+            fen = string.Join(' ', tokens, 2, fenEnd - 2);
+        }
+        else
+        {
+            return;
+        }
+
+        var moves = new List<string>();
+        if (movesIndex >= 0)
+        {
+            for (int i = movesIndex + 1; i < tokens.Length; i++)
+            {
+                moves.Add(tokens[i]);
+            }
+        }
+
+        try
+        {
+            engine.SetPosition(fen, moves);
+        }
+        catch (ArgumentException e)
+        {
+            Send($"info string {e.Message}");
+        }
+    }
+
+    // go [depth n] [movetime ms] [wtime ms] [btime ms] [winc ms] [binc ms] [movestogo n] [infinite]
+    // A bare "go" (no depth, no time) searches until "stop", like "go infinite".
+    private static SearchLimits ParseGo(string[] tokens)
+    {
+        var limits = new SearchLimits();
+
+        for (int i = 1; i < tokens.Length; i++)
+        {
+            if (tokens[i] == "infinite")
+            {
+                limits.Infinite = true;
+                continue;
+            }
+
+            if (i + 1 >= tokens.Length || !int.TryParse(tokens[i + 1], out int value))
+            {
+                continue;   // unknown word or missing number (e.g. "ponder"): skip
+            }
+
+            switch (tokens[i])
+            {
+                case "depth":     limits.Depth = value;       i++; break;
+                case "movetime":  limits.MoveTime = value;    i++; break;
+                case "wtime":     limits.WhiteTime = value;   i++; break;
+                case "btime":     limits.BlackTime = value;   i++; break;
+                case "winc":      limits.WhiteInc = value;    i++; break;
+                case "binc":      limits.BlackInc = value;    i++; break;
+                case "movestogo": limits.MovesToGo = value;   i++; break;
+            }
+        }
+
+        bool hasLimit = limits.Depth > 0 || limits.MoveTime > 0 || limits.WhiteTime > 0 || limits.BlackTime > 0;
+        if (!hasLimit)
+        {
+            limits.Infinite = true;
+        }
+
+        return limits;
+    }
+
+    // Console.Out is thread-safe: the search thread also writes through here
+    private static void Send(string text)
+    {
+        Console.WriteLine(text);
+    }
+}

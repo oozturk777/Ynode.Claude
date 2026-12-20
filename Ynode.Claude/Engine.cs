@@ -1,0 +1,116 @@
+﻿namespace Ynode.Claude;
+
+// Holds the root position (set by "position ...") and runs the search on its own thread.
+// Knows nothing about UCI text: Uci parses commands and calls these methods.
+public sealed class Engine
+{
+    // Search thread stack: room for deep recursion (and copy-make later)
+    private const int SearchStackSize = 16 * 1024 * 1024;   // 16 MB
+
+    private readonly Action<string> output;   // where "bestmove ..." and "info ..." lines go
+    private readonly Searcher searcher;
+
+    private Pos rootPosition = new Pos();     // set by "position ...": the next search starts from here
+    private Thread? searchThread;
+
+    public Engine(Action<string> output)
+    {
+        this.output = output;
+        searcher = new Searcher(output);
+    }
+
+    public void NewGame()
+    {
+        Stop();
+        rootPosition = new Pos();
+    }
+
+    // "position startpos|fen ... moves m1 m2 ..."
+    public void SetPosition(string fen, IReadOnlyList<string> moves)
+    {
+        Stop();
+        var pos = new Pos(fen);
+        foreach (string uci in moves)
+        {
+            if (!TryFindLegalMove(ref pos, uci, out Move move))
+            {
+                output($"info string illegal or unknown move {uci}, ignoring the rest");
+                break;
+            }
+            pos.MakeMove(move, out _);
+        }
+        rootPosition = pos;
+    }
+
+    // Starts the search on its own thread; it prints "bestmove" when it ends.
+    public void Go(SearchLimits limits)
+    {
+        Stop();
+        searcher.StopRequested = false;
+        Pos searchRoot = rootPosition;   // the search thread's own copy; rootPosition stays untouched
+        searchThread = new Thread(() => Search(searchRoot, limits), SearchStackSize)
+        {
+            IsBackground = true,
+            Name = "Search"
+        };
+        searchThread.Start();
+    }
+
+    // Asks a running search to stop and waits until it has printed "bestmove".
+    public void Stop()
+    {
+        searcher.StopRequested = true;
+        searchThread?.Join();
+        searchThread = null;
+    }
+
+    public void Print()
+    {
+        rootPosition.Print();
+    }
+
+    public void Perft(int depth)
+    {
+        Pos pos = rootPosition;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        long nodes = Ynode.Claude.Perft.Divide(ref pos, depth);
+        watch.Stop();
+        output($"Time: {watch.ElapsedMilliseconds} ms, {nodes / Math.Max(watch.Elapsed.TotalSeconds, 0.001) / 1e6:F2} Mnps");
+    }
+
+    // Runs on the search thread
+    private void Search(Pos pos, SearchLimits limits)
+    {
+        Move best = searcher.Think(ref pos, in limits);
+        output($"bestmove {best.ToUci()}");
+    }
+
+    // Finds the legal move whose UCI text is 'uci' ("e2e4", "e7e8q").
+    // The generated move carries the moving / captured piece and the flag.
+    private static bool TryFindLegalMove(ref Pos pos, string uci, out Move found)
+    {
+        var moves = new MoveList();
+        MoveGen.GenerateAll(in pos, ref moves);
+
+        for (int i = 0; i < moves.Count; i++)
+        {
+            Move move = moves[i];
+            if (move.ToUci() != uci)
+            {
+                continue;
+            }
+
+            pos.MakeMove(move, out UndoInfo undo);
+            bool legal = !pos.InCheck(pos.SideToMove ^ 1);
+            pos.UnmakeMove(move, in undo);
+            if (legal)
+            {
+                found = move;
+                return true;
+            }
+        }
+
+        found = Move.None;
+        return false;
+    }
+}

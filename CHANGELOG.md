@@ -1,0 +1,22 @@
+# Ynode.Claude – Changelog
+
+Versions are numbered 0001, 0002, ... The same number is used for the git tag,
+the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
+Every version after 0001 is accepted only after an Elo test against the previous one.
+
+## 0001 – Starting point (2026-12-17)
+
+No Elo test: first version, the base for all later tests.
+
+- Board: bitboard `Pos` struct with make/unmake, incremental Zobrist hash
+  (fixed SplitMix64 keys with checksum), castling and en passant, FEN in/out
+- Attacks: knight / king / pawn tables, magic bitboards for sliders
+- Move generation (`MoveGen`): pseudo-legal; noisy (captures + all promotions) and quiet
+  moves separately; legality by checking the own king after the move
+- Perft verified on the standard positions (start, Kiwipete, positions 3–6)
+- Search: iterative deepening, alpha-beta (negamax, fail-soft), quiescence
+  (stand pat; all moves when in check), check extension, fifty-move rule,
+  mate / stalemate detection, PV move first, MVV-LVA for captures
+- Time control: movetime, wtime/btime/winc/binc/movestogo, infinite, stop
+- Evaluation: material only (P 100, N 320, B 330, R 500, Q 900)
+- UCI: uci, isready, ucinewgame, position, go, stop, quit; debug commands `d`, `perft N`

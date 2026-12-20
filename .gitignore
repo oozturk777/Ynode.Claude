@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.user
+
+# Versioned engine builds (exe only; rebuild from the git tag)
+Ynode.Claude_*/
+
+# Network files are never committed (see CHANGELOG / notes)
+*.map
+*.nnue
