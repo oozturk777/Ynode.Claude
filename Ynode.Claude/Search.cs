@@ -29,6 +29,7 @@ public sealed class Searcher
     private const int TimeCheckMask = 2048 - 1;     // look at the clock every 2048 nodes
 
     // Move ordering scores
+    private const int TTMoveScore = 1 << 21;        // best move stored in the transposition table
     private const int PvMoveScore = 1 << 20;        // move from the previous iteration's PV
     private const int NoisyScore = 1 << 16;         // captures and queen promotions before quiet moves
 
@@ -41,14 +42,18 @@ public sealed class Searcher
     // Positions of the game and of the current search path, for repetition detection
     private readonly RepetitionHistory history = new RepetitionHistory();
 
+    // Transposition table: owned by Engine, shared by all searchers
+    private readonly TTable ttable;
+
     private volatile bool stop;
     private long nodes;
     private long softLimitMs;   // do not start a new iteration after this
     private long hardLimitMs;   // abort the running iteration after this
 
-    public Searcher(Action<string> output)
+    public Searcher(Action<string> output, TTable ttable)
     {
         this.output = output;
+        this.ttable = ttable;
     }
 
     // Set by Engine: true asks the running search to return as soon as possible
@@ -147,12 +152,29 @@ public sealed class Searcher
             return Eval.Evaluate(in pos);
         }
 
+        // Transposition table: a deep enough result of this position can end the search here
+        // (not at the root: there a move and a PV are needed)
+        bool ttHit = ttable.Probe(pos.HashKey, out TTData tt);
+        int ttMoveKey = ttHit ? tt.MoveKey : 0;
+
+        if (ttHit && ply > 0 && tt.Depth >= depth)
+        {
+            int ttScore = ScoreFromTT(tt.Score, ply);
+            if (tt.Bound == Bound.Exact
+                || (tt.Bound == Bound.Lower && ttScore >= beta)
+                || (tt.Bound == Bound.Upper && ttScore <= alpha))
+            {
+                return ttScore;
+            }
+        }
+
         var moves = new MoveList();
         MoveGen.GenerateAll(in pos, ref moves);
         Span<int> scores = stackalloc int[moves.Count];
-        ScoreMoves(ref moves, scores, PvMoveAt(ply));
+        ScoreMoves(ref moves, scores, ttMoveKey, PvMoveAt(ply));
 
         int bestScore = -Infinity;
+        Move bestMove = Move.None;   // the move that raised alpha, if any
         int legalMoves = 0;
         var childPv = new PvPath();
 
@@ -183,6 +205,7 @@ public sealed class Searcher
                 if (score > alpha)
                 {
                     alpha = score;
+                    bestMove = move;
                     SetPv(ref pv, move, in childPv);
                     if (score >= beta)
                     {
@@ -196,6 +219,13 @@ public sealed class Searcher
         {
             return inCheck ? -Mate + ply : 0;   // checkmate (shorter mates score higher) or stalemate
         }
+
+        // fail high: score is a lower bound; a move raised alpha: exact; none did: upper bound
+        int bound = bestScore >= beta ? Bound.Lower
+                  : bestMove != Move.None ? Bound.Exact
+                  : Bound.Upper;
+        int bestMoveKey = bestMove != Move.None ? bestMove.Key : 0;
+        ttable.Store(pos.HashKey, bestMoveKey, ScoreToTT(bestScore, ply), depth, bound);
 
         return bestScore;
     }
@@ -242,7 +272,7 @@ public sealed class Searcher
         }
 
         Span<int> scores = stackalloc int[moves.Count];
-        ScoreMoves(ref moves, scores, Move.None);
+        ScoreMoves(ref moves, scores, 0, Move.None);
         int legalMoves = 0;
         var childPv = new PvPath();
 
@@ -292,15 +322,20 @@ public sealed class Searcher
 
     // --- Move ordering ---
 
-    // PV move first, then captures (most valuable victim, least valuable attacker), then the rest.
-    private static void ScoreMoves(ref MoveList moves, scoped Span<int> scores, Move pvMove)
+    // TT move first, then the PV move, then captures (most valuable victim, least valuable attacker), then the rest.
+    // The TT move is only matched against generated moves: a wrong or foreign key can never be played.
+    private static void ScoreMoves(ref MoveList moves, scoped Span<int> scores, int ttMoveKey, Move pvMove)
     {
         for (int i = 0; i < moves.Count; i++)
         {
             Move move = moves[i];
             int score = 0;
 
-            if (move == pvMove)
+            if (ttMoveKey != 0 && move.Key == ttMoveKey)
+            {
+                score = TTMoveScore;
+            }
+            else if (move == pvMove)
             {
                 score = PvMoveScore;
             }
@@ -354,6 +389,36 @@ public sealed class Searcher
         pv.Clear();
         pv.Append(move);
         pv.Append(in childPv);
+    }
+
+    // --- Transposition table scores ---
+
+    // A mate score counts plies from the root; in the table it must count from the stored node,
+    // because the same position can be reached at another ply.
+    private static int ScoreToTT(int score, int ply)
+    {
+        if (score >= MateBound)
+        {
+            return score + ply;
+        }
+        if (score <= -MateBound)
+        {
+            return score - ply;
+        }
+        return score;
+    }
+
+    private static int ScoreFromTT(int score, int ply)
+    {
+        if (score >= MateBound)
+        {
+            return score - ply;
+        }
+        if (score <= -MateBound)
+        {
+            return score + ply;
+        }
+        return score;
     }
 
     // --- Time ---

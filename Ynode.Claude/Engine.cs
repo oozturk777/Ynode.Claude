@@ -8,6 +8,7 @@ public sealed class Engine
     private const int SearchStackSize = 16 * 1024 * 1024;   // 16 MB
 
     private readonly Action<string> output;   // where "bestmove ..." and "info ..." lines go
+    private readonly TTable ttable = new TTable(TTable.DefaultMB);   // one table, shared by all searchers
     private readonly Searcher searcher;
 
     private Pos rootPosition = new Pos();     // set by "position ...": the next search starts from here
@@ -17,7 +18,7 @@ public sealed class Engine
     public Engine(Action<string> output)
     {
         this.output = output;
-        searcher = new Searcher(output);
+        searcher = new Searcher(output, ttable);
         gameKeys.Add(rootPosition.HashKey);
     }
 
@@ -27,6 +28,23 @@ public sealed class Engine
         rootPosition = new Pos();
         gameKeys.Clear();
         gameKeys.Add(rootPosition.HashKey);
+        ttable.Clear();
+    }
+
+    // "setoption name Hash value <MB>"
+    public void SetHash(int megabytes)
+    {
+        Stop();
+        megabytes = Math.Clamp(megabytes, TTable.MinMB, TTable.MaxMB);
+        try
+        {
+            ttable.Resize(megabytes);
+        }
+        catch (OutOfMemoryException)
+        {
+            ttable.Resize(TTable.DefaultMB);
+            output($"info string not enough memory for Hash {megabytes} MB, using {TTable.DefaultMB} MB");
+        }
     }
 
     // "position startpos|fen ... moves m1 m2 ..."
@@ -91,8 +109,8 @@ public sealed class Engine
     public void Bench(int depth)
     {
         Stop();
-        var silent = new Searcher(_ => { });
-        var thread = new Thread(() => Ynode.Claude.Bench.Run(silent, depth, output), SearchStackSize)
+        var silent = new Searcher(_ => { }, ttable);
+        var thread = new Thread(() => Ynode.Claude.Bench.Run(silent, ttable, depth, output), SearchStackSize)
         {
             IsBackground = true,
             Name = "Bench"

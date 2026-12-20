@@ -31,7 +31,12 @@ public static class Uci
                 case "uci":
                     Send($"id name {Name} {Version}");
                     Send($"id author {Author}");
+                    Send($"option name Hash type spin default {TTable.DefaultMB} min {TTable.MinMB} max {TTable.MaxMB}");
                     Send("uciok");
+                    break;
+
+                case "setoption":
+                    HandleSetOption(engine, tokens);
                     break;
 
                 case "isready":
@@ -131,6 +136,26 @@ public static class Uci
         catch (ArgumentException e)
         {
             Send($"info string {e.Message}");
+        }
+    }
+
+    // setoption name <name> [value <value>]   (the name may contain spaces)
+    private static void HandleSetOption(Engine engine, string[] tokens)
+    {
+        int nameIndex = Array.IndexOf(tokens, "name");
+        int valueIndex = Array.IndexOf(tokens, "value");
+        if (nameIndex < 0)
+        {
+            return;
+        }
+
+        int nameEnd = valueIndex > nameIndex ? valueIndex : tokens.Length;
+        string name = string.Join(' ', tokens, nameIndex + 1, nameEnd - nameIndex - 1);
+        string value = valueIndex >= 0 ? string.Join(' ', tokens, valueIndex + 1, tokens.Length - valueIndex - 1) : "";
+
+        if (name.Equals("Hash", StringComparison.OrdinalIgnoreCase) && int.TryParse(value, out int megabytes))
+        {
+            engine.SetHash(megabytes);
         }
     }
 

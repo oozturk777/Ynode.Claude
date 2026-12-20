@@ -23,7 +23,8 @@ public static class Bench
 
     // Runs on the search thread (deep recursion needs its large stack).
     // 'searcher' should be a silent one: the per-iteration info lines are not wanted here.
-    public static void Run(Searcher searcher, int depth, Action<string> output)
+    // The table is cleared before each position, so the node counts do not depend on what ran before.
+    public static void Run(Searcher searcher, TTable ttable, int depth, Action<string> output)
     {
         var limits = new SearchLimits { Depth = depth };
         long totalNodes = 0;
@@ -32,6 +33,7 @@ public static class Bench
         for (int i = 0; i < Positions.Length; i++)
         {
             var pos = new Pos(Positions[i]);
+            ttable.Clear();
             searcher.StopRequested = false;
             Move best = searcher.Think(ref pos, in limits, [pos.HashKey]);   // no game history
             totalNodes += searcher.Nodes;
