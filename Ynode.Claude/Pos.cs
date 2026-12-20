@@ -266,9 +266,34 @@ public struct Pos
 
     // --- Make / unmake ---
 
-    // Plays the move on the board. No legality check: the move must be pseudo-legal.
+    // Plays a pseudo-legal move. A move that leaves the own king in check is illegal:
+    // it is taken back here and false is returned (the position is unchanged).
+    // Only a move that returned true is taken back by the caller, with UnmakeMove and this 'undo'.
+    public bool MakeMove(Move move, out UndoInfo undo)
+    {
+        DoMove(move, out undo);
+        if (InCheck(SideToMove ^ 1))
+        {
+            UnmakeMove(move, in undo);
+            return false;
+        }
+        return true;
+    }
+
+    // Is the pseudo-legal 'move' legal here? (made and taken back: the position does not change)
+    public bool IsLegal(Move move)
+    {
+        if (!MakeMove(move, out UndoInfo undo))
+        {
+            return false;
+        }
+        UnmakeMove(move, in undo);
+        return true;
+    }
+
+    // Plays the move on the board, no legality check.
     // 'undo' receives the state that UnmakeMove needs to take the move back.
-    public void MakeMove(Move move, out UndoInfo undo)
+    private void DoMove(Move move, out UndoInfo undo)
     {
         undo = new UndoInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
 

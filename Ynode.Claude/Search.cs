@@ -270,11 +270,9 @@ public sealed class Searcher
 
         while ((move = picker.Next(in pos)) != Move.None)
         {
-            pos.MakeMove(move, out UndoInfo undo);
-            if (pos.InCheck(pos.SideToMove ^ 1))
+            if (!pos.MakeMove(move, out UndoInfo undo))
             {
-                pos.UnmakeMove(move, in undo);   // illegal: own king left in check
-                continue;
+                continue;   // illegal: own king left in check (already taken back)
             }
             legalMoves++;
 
@@ -297,7 +295,7 @@ public sealed class Searcher
             {
                 // Reduced, zero window: "is it better than alpha?"
                 score = -Search(ref pos, newDepth - reduction, ply + 1, -alpha - 1, -alpha, ref childPv, true);
-                if (score > alpha && !stop)
+                if (score > alpha)
                 {
                     // It might be: search it properly
                     score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
@@ -395,11 +393,9 @@ public sealed class Searcher
 
         while ((move = picker.Next(in pos)) != Move.None)
         {
-            pos.MakeMove(move, out UndoInfo undo);
-            if (pos.InCheck(pos.SideToMove ^ 1))
+            if (!pos.MakeMove(move, out UndoInfo undo))
             {
-                pos.UnmakeMove(move, in undo);
-                continue;
+                continue;   // illegal
             }
             legalMoves++;
 
@@ -537,13 +533,9 @@ public sealed class Searcher
         MoveGen.GenerateAll(in pos, ref moves);
         for (int i = 0; i < moves.Count; i++)
         {
-            Move move = moves[i];
-            pos.MakeMove(move, out UndoInfo undo);
-            bool legal = !pos.InCheck(pos.SideToMove ^ 1);
-            pos.UnmakeMove(move, in undo);
-            if (legal)
+            if (pos.IsLegal(moves[i]))
             {
-                return move;
+                return moves[i];
             }
         }
         return Move.None;

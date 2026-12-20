@@ -18,12 +18,11 @@ public static class Perft
         for (int i = 0; i < moves.Count; i++)
         {
             Move move = moves[i];
-            pos.MakeMove(move, out UndoInfo undo);
-            if (!pos.InCheck(pos.SideToMove ^ 1))   // skip moves that leave the own king in check
+            if (pos.MakeMove(move, out UndoInfo undo))   // false: illegal, already taken back
             {
                 nodes += Count(ref pos, depth - 1);
+                pos.UnmakeMove(move, in undo);
             }
-            pos.UnmakeMove(move, in undo);
         }
         return nodes;
     }
@@ -39,14 +38,13 @@ public static class Perft
         for (int i = 0; i < moves.Count; i++)
         {
             Move move = moves[i];
-            pos.MakeMove(move, out UndoInfo undo);
-            if (!pos.InCheck(pos.SideToMove ^ 1))
+            if (pos.MakeMove(move, out UndoInfo undo))
             {
                 long nodes = Count(ref pos, depth - 1);
                 Console.WriteLine($"{move.ToUci()}: {nodes}");
                 total += nodes;
+                pos.UnmakeMove(move, in undo);
             }
-            pos.UnmakeMove(move, in undo);
         }
         Console.WriteLine();
         Console.WriteLine($"Nodes: {total}");

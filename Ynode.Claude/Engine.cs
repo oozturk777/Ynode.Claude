@@ -63,7 +63,7 @@ public sealed class Engine
                 output($"info string illegal or unknown move {uci}, ignoring the rest");
                 break;
             }
-            pos.MakeMove(move, out _);
+            pos.MakeMove(move, out _);   // legal: TryFindLegalMove checked it
             gameKeys.Add(pos.HashKey);
         }
         rootPosition = pos;
@@ -142,10 +142,7 @@ public sealed class Engine
                 continue;
             }
 
-            pos.MakeMove(move, out UndoInfo undo);
-            bool legal = !pos.InCheck(pos.SideToMove ^ 1);
-            pos.UnmakeMove(move, in undo);
-            if (legal)
+            if (pos.IsLegal(move))
             {
                 found = move;
                 return true;
