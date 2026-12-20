@@ -263,6 +263,9 @@ public sealed class Searcher
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
         int legalMoves = 0;
+        bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
+        Move killer1 = history.Killer1(ply);
+        Move killer2 = history.Killer2(ply);
         Move move;
 
         while ((move = picker.Next(in pos)) != Move.None)
@@ -275,7 +278,35 @@ public sealed class Searcher
             }
             legalMoves++;
 
-            int score = -Search(ref pos, depth - 1, ply + 1, -beta, -alpha, ref childPv, true);
+            int newDepth = depth - 1;
+            int score;
+
+            // Late move reductions: a late quiet move that does not give check and is not a killer
+            int reduction = 0;
+            if (depth >= LMR.MinDepth
+                && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
+                && !inCheck
+                && !move.IsCapture && !move.IsPromotion
+                && move != killer1 && move != killer2
+                && !pos.InCheck(pos.SideToMove))   // the move gives check
+            {
+                reduction = Math.Min(LMR.Reduction(depth, legalMoves, pvNode), newDepth - 1);   // at least depth 1 left
+            }
+
+            if (reduction > 0)
+            {
+                // Reduced, zero window: "is it better than alpha?"
+                score = -Search(ref pos, newDepth - reduction, ply + 1, -alpha - 1, -alpha, ref childPv, true);
+                if (score > alpha && !stop)
+                {
+                    // It might be: search it properly
+                    score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
+                }
+            }
+            else
+            {
+                score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
+            }
             pos.UnmakeMove(move, in undo);
 
             if (stop)
