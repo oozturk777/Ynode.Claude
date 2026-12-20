@@ -2,13 +2,6 @@ using System.Runtime.CompilerServices;
 
 namespace Ynode.Claude;
 
-// 256 moves stored inline (no heap array); used only inside MoveList
-[InlineArray(MoveList.Capacity)]
-internal struct MoveBuffer
-{
-    private Move element;
-}
-
 // Stack-only move list: create it as a local, e.g. inside Search().
 // "ref struct" means it can never be moved to the heap.
 // Pass it with "ref" so the ~1 KB buffer is not copied.
@@ -17,7 +10,7 @@ public ref struct MoveList
     // Max legal moves in any chess position is 218
     public const int Capacity = 256;
 
-    private MoveBuffer moves;
+    private InlineArray256<Move> moves;   // 256 moves stored inline (no heap array)
 
     public int Count { get; private set; }
 

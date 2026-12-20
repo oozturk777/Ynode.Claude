@@ -23,3 +23,23 @@ public struct InlineArray64<T>
 {
     private T element;
 }
+
+[InlineArray(128)]
+public struct InlineArray128<T>
+{
+    private T element;
+}
+
+[InlineArray(256)]
+public struct InlineArray256<T>
+{
+    private T element;
+}
+
+// Compile-time size checks: a constant difference stored in a uint must not be negative,
+// so the build fails unless both differences are 0, i.e. the two sizes are equal.
+internal static class SizeCheck
+{
+    public const uint PvPathFitsMaxPly1 = PvPath.Capacity - Searcher.MaxPly;
+    public const uint PvPathFitsMaxPly2 = Searcher.MaxPly - PvPath.Capacity;
+}

@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Text;
 
 namespace Ynode.Claude;
 
@@ -36,13 +35,8 @@ public sealed class Searcher
     private readonly Action<string> output;
     private readonly Stopwatch clock = new Stopwatch();
 
-    // Triangular PV table: the best line found from 'ply' is stored at pvTable[ply * MaxPly ...]
-    private readonly Move[] pvTable = new Move[MaxPly * MaxPly];
-    private readonly int[] pvLength = new int[MaxPly];
-
     // PV of the last completed iteration: its moves are tried first in the next one
-    private readonly Move[] previousPv = new Move[MaxPly];
-    private int previousPvLength;
+    private PvPath previousPv;
 
     private volatile bool stop;
     private long nodes;
@@ -61,13 +55,16 @@ public sealed class Searcher
         set { stop = value; }
     }
 
+    // Nodes searched by the last Think call (used by bench)
+    public long Nodes => nodes;
+
     // Searches 'pos' within 'limits' and returns the best move (Move.None if there is no legal move).
     // 'pos' is changed during the search but is the same position again when Think returns.
     public Move Think(ref Pos pos, in SearchLimits limits)
     {
         clock.Restart();
         nodes = 0;
-        previousPvLength = 0;
+        previousPv.Clear();
         SetTimeLimits(pos.SideToMove, in limits);
 
         // Fallback if even depth 1 is stopped: any legal move
@@ -78,18 +75,18 @@ public sealed class Searcher
         }
 
         int maxDepth = limits.Depth > 0 ? Math.Min(limits.Depth, MaxPly - 1) : MaxPly - 1;
+        var rootPv = new PvPath();
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
-            int score = Search(ref pos, depth, 0, -Infinity, Infinity);
+            int score = Search(ref pos, depth, 0, -Infinity, Infinity, ref rootPv);
             if (stop)
             {
                 break;   // unfinished iteration: keep the result of the previous one
             }
 
-            bestMove = pvTable[0];
-            previousPvLength = pvLength[0];
-            Array.Copy(pvTable, previousPv, previousPvLength);
+            bestMove = rootPv[0];
+            previousPv = rootPv;
             PrintInfo(depth, score);
 
             if (clock.ElapsedMilliseconds >= softLimitMs)
@@ -108,9 +105,10 @@ public sealed class Searcher
     }
 
     // Alpha-beta in negamax form (fail-soft). Score is from the side to move's point of view.
-    private int Search(ref Pos pos, int depth, int ply, int alpha, int beta)
+    // 'pv' receives the best line from this position (empty if no move raised alpha).
+    private int Search(ref Pos pos, int depth, int ply, int alpha, int beta, ref PvPath pv)
     {
-        pvLength[ply] = 0;
+        pv.Clear();
 
         bool inCheck = pos.InCheck(pos.SideToMove);
         if (inCheck)
@@ -120,7 +118,7 @@ public sealed class Searcher
 
         if (depth <= 0)
         {
-            return Quiescence(ref pos, ply, alpha, beta);
+            return Quiescence(ref pos, ply, alpha, beta, ref pv);
         }
 
         if (CheckStop())
@@ -143,6 +141,7 @@ public sealed class Searcher
 
         int bestScore = -Infinity;
         int legalMoves = 0;
+        var childPv = new PvPath();
 
         for (int i = 0; i < moves.Count; i++)
         {
@@ -157,7 +156,7 @@ public sealed class Searcher
             }
             legalMoves++;
 
-            int score = -Search(ref pos, depth - 1, ply + 1, -beta, -alpha);
+            int score = -Search(ref pos, depth - 1, ply + 1, -beta, -alpha, ref childPv);
             pos.UnmakeMove(move, in undo);
 
             if (stop)
@@ -171,7 +170,7 @@ public sealed class Searcher
                 if (score > alpha)
                 {
                     alpha = score;
-                    UpdatePv(ply, move);
+                    SetPv(ref pv, move, in childPv);
                     if (score >= beta)
                     {
                         break;   // beta cutoff: the opponent will avoid this line
@@ -191,9 +190,9 @@ public sealed class Searcher
     // Searches only noisy moves (captures, promotions) until the position is quiet,
     // so the evaluation is never taken in the middle of an exchange.
     // In check all moves are searched (no stand pat): a check must be answered.
-    private int Quiescence(ref Pos pos, int ply, int alpha, int beta)
+    private int Quiescence(ref Pos pos, int ply, int alpha, int beta, ref PvPath pv)
     {
-        pvLength[ply] = 0;
+        pv.Clear();
 
         if (CheckStop())
         {
@@ -232,6 +231,7 @@ public sealed class Searcher
         Span<int> scores = stackalloc int[moves.Count];
         ScoreMoves(ref moves, scores, Move.None);
         int legalMoves = 0;
+        var childPv = new PvPath();
 
         for (int i = 0; i < moves.Count; i++)
         {
@@ -246,7 +246,7 @@ public sealed class Searcher
             }
             legalMoves++;
 
-            int score = -Quiescence(ref pos, ply + 1, -beta, -alpha);
+            int score = -Quiescence(ref pos, ply + 1, -beta, -alpha, ref childPv);
             pos.UnmakeMove(move, in undo);
 
             if (stop)
@@ -260,7 +260,7 @@ public sealed class Searcher
                 if (score > alpha)
                 {
                     alpha = score;
-                    UpdatePv(ply, move);
+                    SetPv(ref pv, move, in childPv);
                     if (score >= beta)
                     {
                         break;
@@ -330,21 +330,17 @@ public sealed class Searcher
 
     private Move PvMoveAt(int ply)
     {
-        return ply < previousPvLength ? previousPv[ply] : Move.None;
+        return ply < previousPv.Length ? previousPv[ply] : Move.None;
     }
 
     // --- PV ---
 
-    // Best line from 'ply' = move + best line from 'ply + 1'
-    private void UpdatePv(int ply, Move move)
+    // Best line from here = move + best line of the child it leads to
+    private static void SetPv(ref PvPath pv, Move move, in PvPath childPv)
     {
-        int row = ply * MaxPly;
-        int childRow = (ply + 1) * MaxPly;
-        int childLength = ply + 1 < MaxPly ? pvLength[ply + 1] : 0;
-
-        pvTable[row] = move;
-        Array.Copy(pvTable, childRow, pvTable, row + 1, childLength);
-        pvLength[ply] = childLength + 1;
+        pv.Clear();
+        pv.Append(move);
+        pv.Append(in childPv);
     }
 
     // --- Time ---
@@ -420,13 +416,7 @@ public sealed class Searcher
         long ms = clock.ElapsedMilliseconds;
         long nps = nodes * 1000 / Math.Max(ms, 1);
 
-        var line = new StringBuilder();
-        line.Append($"info depth {depth} score {ScoreToUci(score)} nodes {nodes} nps {nps} time {ms} pv");
-        for (int i = 0; i < previousPvLength; i++)
-        {
-            line.Append(' ').Append(previousPv[i].ToUci());
-        }
-        output(line.ToString());
+        output($"info depth {depth} score {ScoreToUci(score)} nodes {nodes} nps {nps} time {ms} pv {previousPv.ToUci()}");
     }
 
     // "cp 35", or "mate 3" (we mate in 3 moves) / "mate -2" (we are mated in 2 moves)

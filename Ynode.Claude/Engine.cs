@@ -78,6 +78,20 @@ public sealed class Engine
         output($"Time: {watch.ElapsedMilliseconds} ms, {nodes / Math.Max(watch.Elapsed.TotalSeconds, 0.001) / 1e6:F2} Mnps");
     }
 
+    // "bench [depth]": fixed positions, fixed depth, total node count. Waits until it is done.
+    public void Bench(int depth)
+    {
+        Stop();
+        var silent = new Searcher(_ => { });
+        var thread = new Thread(() => Ynode.Claude.Bench.Run(silent, depth, output), SearchStackSize)
+        {
+            IsBackground = true,
+            Name = "Bench"
+        };
+        thread.Start();
+        thread.Join();
+    }
+
     // Runs on the search thread
     private void Search(Pos pos, SearchLimits limits)
     {

@@ -7,7 +7,7 @@ namespace Ynode.Claude;
 public static class Uci
 {
     public const string Name = "Ynode.Claude";
-    public const string Version = "0001";   // 0001, 0002, ...: same number as the git tag and the build folder
+    public const string Version = "0002-dev";   // 0001, 0002, ...: same number as the git tag and the build folder; "-dev" while in progress
     public const string Author = "Orhan Öztürk Supported By Claude";
 
     public static void Run()
@@ -69,6 +69,15 @@ public static class Uci
                     {
                         engine.Perft(depth);
                     }
+                    break;
+
+                case "bench":
+                    int benchDepth = Bench.DefaultDepth;
+                    if (tokens.Length > 1 && int.TryParse(tokens[1], out int value) && value > 0)
+                    {
+                        benchDepth = value;
+                    }
+                    engine.Bench(benchDepth);
                     break;
 
                 default:
