@@ -32,6 +32,10 @@ public sealed class Searcher
     private const int NullMoveMinDepth = 3;         // not in shallow nodes
     private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
 
+    // Reverse futility pruning: in a shallow node far above beta, return without searching
+    private const int RfpMaxDepth = 6;
+    private const int RfpMargin = 80;               // centipawns per ply of depth left
+
     // Aspiration windows: from this depth each iteration starts with a narrow window around the last score
     private const int AspirationMinDepth = 4;
     private const int AspirationWindow = 25;        // half width in centipawns; doubled after each fail
@@ -232,6 +236,21 @@ public sealed class Searcher
         }
 
         var childPv = new PvPath();
+        bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
+
+        // Static evaluation, for the pruning decisions below (not used in check: there is no "stand still")
+        int staticEval = inCheck ? -Infinity : Eval.Evaluate(in pos);
+
+        // Reverse futility pruning: shallow, not on the PV, and even after giving away
+        // a margin per ply of depth left we are still above beta: the opponent will avoid
+        // this position anyway, so return without searching.
+        // Not around mate scores (the margin means nothing there).
+        if (!pvNode && ply > 0 && !inCheck && depth <= RfpMaxDepth
+            && Math.Abs(beta) < MateBound
+            && staticEval - RfpMargin * depth >= beta)
+        {
+            return staticEval;
+        }
 
         // Null move pruning: if we pass and a reduced search still reaches beta,
         // a real move will do at least as well: cut this node.
@@ -239,7 +258,7 @@ public sealed class Searcher
         // not when we are already below beta, never twice in a row.
         if (allowNull && ply > 0 && !inCheck && depth >= NullMoveMinDepth
             && pos.HasNonPawnMaterial(pos.SideToMove)
-            && Eval.Evaluate(in pos) >= beta)
+            && staticEval >= beta)
         {
             pos.MakeNullMove(out UndoInfo nullUndo);
             int nullScore = -Search(ref pos, depth - 1 - NullMoveReduction, ply + 1, -beta, -beta + 1, ref childPv, false);
@@ -263,7 +282,6 @@ public sealed class Searcher
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
         int legalMoves = 0;
-        bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
         Move killer1 = history.Killer1(ply);
         Move killer2 = history.Killer2(ply);
         Move move;
