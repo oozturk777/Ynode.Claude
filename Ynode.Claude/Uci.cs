@@ -32,6 +32,7 @@ public static class Uci
                     Send($"id name {Name} {Version}");
                     Send($"id author {Author}");
                     Send($"option name Hash type spin default {TTable.DefaultMB} min {TTable.MinMB} max {TTable.MaxMB}");
+                    Send($"option name MoveOverhead type spin default {Searcher.DefaultMoveOverhead} min {Searcher.MinMoveOverhead} max {Searcher.MaxMoveOverhead}");
                     Send("uciok");
                     break;
 
@@ -159,6 +160,11 @@ public static class Uci
         if (name.Equals("Hash", StringComparison.OrdinalIgnoreCase) && int.TryParse(value, out int megabytes))
         {
             engine.SetHash(megabytes);
+        }
+        else
+        if (name.Equals("MoveOverhead", StringComparison.OrdinalIgnoreCase) && int.TryParse(value, out int milliseconds))
+        {
+            engine.SetMoveOverhead(milliseconds);
         }
     }
 

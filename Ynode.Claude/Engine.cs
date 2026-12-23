@@ -48,6 +48,13 @@ public sealed class Engine
         }
     }
 
+    // "setoption name MoveOverhead value <ms>"
+    public void SetMoveOverhead(int milliseconds)
+    {
+        Stop();
+        searcher.MoveOverhead = Math.Clamp(milliseconds, Searcher.MinMoveOverhead, Searcher.MaxMoveOverhead);
+    }
+
     // "position startpos|fen ... moves m1 m2 ..."
     public void SetPosition(string fen, IReadOnlyList<string> moves)
     {

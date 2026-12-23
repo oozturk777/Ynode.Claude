@@ -25,7 +25,10 @@ public sealed class Searcher
     public const int Mate = 32000;                  // score of "mated right now" is -Mate
     public const int MateBound = Mate - MaxPly;     // |score| >= MateBound means a forced mate
 
-    private const int MoveOverhead = 30;            // ms kept back for GUI / OS delays
+    // Milliseconds kept back from every move for GUI / OS delays (UCI option MoveOverhead)
+    public const int DefaultMoveOverhead = 100;
+    public const int MinMoveOverhead = 0;
+    public const int MaxMoveOverhead = 5000;
 
     // Soft limit scaling (percent): best move changed in the last iteration / stable for
     // StableIterations or more; extra when the score fell by more than ScoreDropMargin
@@ -107,6 +110,9 @@ public sealed class Searcher
     private long softLimitMs;   // do not start a new iteration after this
     private long hardLimitMs;   // abort the running iteration after this
     private bool clockManaged;  // the limits come from the clock (wtime / btime), not from movetime or depth
+
+    // Set by the UCI option between searches
+    public int MoveOverhead { get; set; } = DefaultMoveOverhead;
 
     public Searcher(Action<string> output, TTable ttable)
     {
