@@ -41,6 +41,10 @@ public sealed class Searcher
     private const int FutilityBase = 100;           // margin = FutilityBase + FutilityMargin * depth
     private const int FutilityMargin = 100;
 
+    // Late move pruning: in a shallow node only the first LmpBase + depth * depth quiet moves are searched
+    private const int LmpMaxDepth = 3;
+    private const int LmpBase = 3;
+
     // Aspiration windows: from this depth each iteration starts with a narrow window around the last score
     private const int AspirationMinDepth = 4;
     private const int AspirationWindow = 25;        // half width in centipawns; doubled after each fail
@@ -298,6 +302,12 @@ public sealed class Searcher
                       && Math.Abs(alpha) < MateBound
                       && staticEval + FutilityBase + FutilityMargin * depth <= alpha;
 
+        // Late move pruning: the move order is good enough that a late quiet move in a shallow
+        // node is very unlikely to be the best one
+        bool lmpNode = !pvNode && !inCheck && depth <= LmpMaxDepth;
+        int lmpLimit = LmpBase + depth * depth;
+        int quietMoves = 0;
+
         while ((move = picker.Next(in pos)) != Move.None)
         {
             if (!pos.MakeMove(move, out UndoInfo undo))
@@ -315,6 +325,17 @@ public sealed class Searcher
             {
                 pos.UnmakeMove(move, in undo);
                 continue;
+            }
+
+            // Late move pruning: skip quiet moves (not giving check) after the first few
+            if (quiet)
+            {
+                quietMoves++;
+                if (lmpNode && quietMoves > lmpLimit && legalMoves > 1 && !givesCheck)
+                {
+                    pos.UnmakeMove(move, in undo);
+                    continue;
+                }
             }
 
             int newDepth = depth - 1;
