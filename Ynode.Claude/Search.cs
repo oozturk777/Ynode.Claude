@@ -275,7 +275,7 @@ public sealed class Searcher
 
         // Transposition table: a deep enough result of this position can end the search here
         // (not at the root: there a move and a PV are needed)
-        bool ttHit = ttable.Probe(pos.HashKey, out TTData tt);
+        bool ttHit = ttable.LookUp(pos.HashKey, out TTData tt);
         int ttMoveKey = ttHit ? tt.MoveKey : 0;
 
         if (ttHit && ply > 0 && tt.Depth >= depth)
@@ -535,7 +535,7 @@ public sealed class Searcher
 
         // Transposition table: any stored result of this position is deep enough here
         // (quiescence results are stored with depth 0, main search results deeper)
-        bool ttHit = ttable.Probe(pos.HashKey, out TTData tt);
+        bool ttHit = ttable.LookUp(pos.HashKey, out TTData tt);
         if (ttHit)
         {
             int ttScore = ScoreFromTT(tt.Score, ply);

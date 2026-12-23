@@ -104,7 +104,7 @@ public sealed unsafe class TTable : IDisposable
     // Reads the entry of 'key'. Data is read once into a local, then checked:
     // a torn or foreign entry gives false.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Probe(ulong key, out TTData data)
+    public bool LookUp(ulong key, out TTData data)
     {
         TTEntry* entry = entries + Index(key);
         ulong d = entry->Data;
