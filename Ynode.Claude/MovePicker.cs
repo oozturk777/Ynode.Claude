@@ -252,7 +252,7 @@ public ref struct MovePicker
     {
         for (int i = start; i < moves.Count; i++)
         {
-            scores[i] = quietHistory != null ? quietHistory.Get(color, moves[i]) : 0;
+            scores[i] = quietHistory != null ? quietHistory.GetScore(color, moves[i]) : 0;
         }
     }
 

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Ynode.Claude;
 
 // Killer moves: two quiet moves per ply that caused a beta cutoff.
@@ -9,7 +11,10 @@ public sealed class Killers
 
     private readonly Move[] moves = new Move[Searcher.MaxPly * PerPly];
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Move First(int ply) => moves[ply * PerPly];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Move Second(int ply) => moves[ply * PerPly + 1];
 
     // A quiet move caused a beta cutoff: it becomes the first killer of this ply,

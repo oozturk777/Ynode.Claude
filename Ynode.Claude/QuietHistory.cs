@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Ynode.Claude;
 
 // Quiet (butterfly) history: [color][from][to], how often a quiet move caused a beta cutoff,
@@ -13,12 +15,13 @@ public sealed class QuietHistory
 
     private readonly int[] scores = new int[Color.Count * Square.Count * Square.Count];
 
-    public int Get(int color, Move move)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int GetScore(int color, Move move)
     {
         return scores[Index(color, move)];
     }
 
-    public void Add(int color, Move move, int bonus)
+    public void AddScore(int color, Move move, int bonus)
     {
         ref int entry = ref scores[Index(color, move)];
         entry += bonus;
@@ -42,6 +45,7 @@ public sealed class QuietHistory
     }
 
     // [color][from][to]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Index(int color, Move move)
     {
         return color * SquarePairs + move.From * Square.Count + move.To;

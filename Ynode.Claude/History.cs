@@ -27,6 +27,6 @@ public sealed class History
     public void UpdateQuietCutoff(Move move, int color, int depth, int ply)
     {
         Killers.Add(ply, move);
-        Quiet.Add(color, move, depth * depth);
+        Quiet.AddScore(color, move, depth * depth);
     }
 }
