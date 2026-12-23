@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace Ynode.Claude;
 
@@ -67,8 +68,20 @@ public sealed class Searcher
     // Transposition table: owned by Engine, shared by all searchers
     private readonly TTable ttable;
 
-    // Killers and quiet history: move ordering learned during the search
+    // Killers, quiet history, counter moves: move ordering learned during the search
     private readonly History history = new History();
+
+    // What happened on the current search path, one item per ply
+    private struct SearchStackItem
+    {
+        public Move Move;    // the move played from this ply (Move.None: null move, or not played yet)
+        public int Piece;    // its moving piece with color (Piece.WithColor)
+    }
+
+    // Items before the root (ply -1, -2) exist so that every node can look back two plies.
+    // Always accessed by ref (Item(ply)): a copy would lose what is written to it.
+    private const int SearchStackOffset = 2;
+    private readonly SearchStackItem[] searchStack = new SearchStackItem[MaxPly + SearchStackOffset];
 
     private volatile bool stop;
     private long nodes;
@@ -107,6 +120,7 @@ public sealed class Searcher
         previousPv.Clear();
         repetitions.SetGame(gameKeys);
         history.NewSearch();
+        Array.Clear(searchStack);
         SetTimeLimits(pos.SideToMove, in limits);
 
         // Fallback if even depth 1 is stopped: any legal move
@@ -302,6 +316,7 @@ public sealed class Searcher
             && pos.HasNonPawnMaterial(pos.SideToMove)
             && staticEval >= beta)
         {
+            Item(ply).Move = Move.None;   // the child has no previous move to answer
             pos.MakeNullMove(out UnmakeInfo nullUndo);
             int nullScore = -Search(ref pos, depth - 1 - NullMoveReduction, ply + 1, -beta, -beta + 1, ref childPv, false);
             pos.UnmakeNullMove(in nullUndo);
@@ -321,8 +336,17 @@ public sealed class Searcher
         Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
         Move killer1 = history.Killers.First(ply);
         Move killer2 = history.Killers.Second(ply);
-        var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2,
+
+        // The opponent's move into this node and the quiet move that last refuted it
+        Move previousMove = Item(ply - 1).Move;
+        int previousPiece = Item(ply - 1).Piece;
+        Move counterMove = previousMove != Move.None
+                         ? history.CounterMoves.GetMove(previousPiece, previousMove.To)
+                         : Move.None;
+
+        var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2, counterMove,
                                     history.Quiet, noisyOnly: false);
+        int us = pos.SideToMove;
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
@@ -397,16 +421,21 @@ public sealed class Searcher
                 }
             }
 
+            // The child sees which move led to it
+            ref SearchStackItem item = ref Item(ply);
+            item.Move = move;
+            item.Piece = Piece.WithColor(us, move.MovingPiece);
+
             int newDepth = depth - 1;
             int score;
 
-            // Late move reductions: a late quiet move that does not give check and is not a killer
+            // Late move reductions: a late quiet move that does not give check and is not a killer or counter move
             int reduction = 0;
             if (depth >= LMR.MinDepth
                 && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
                 && !inCheck
                 && quiet && !givesCheck
-                && move != killer1 && move != killer2)
+                && move != killer1 && move != killer2 && move != counterMove)
             {
                 reduction = Math.Min(LMR.Reduction(depth, legalMoves, pvNode), newDepth - 1);   // at least depth 1 left
             }
@@ -445,7 +474,7 @@ public sealed class Searcher
                     {
                         if (quiet)
                         {
-                            history.UpdateQuietCutoff(move, pos.SideToMove, depth, ply, ref quietsTried);
+                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, previousMove, previousPiece);
                         }
 
                         break;   // beta cutoff: the opponent will avoid this line
@@ -566,6 +595,12 @@ public sealed class Searcher
         }
 
         return bestScore;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ref SearchStackItem Item(int ply)
+    {
+        return ref searchStack[ply + SearchStackOffset];
     }
 
     // --- Move ordering (the order itself is in MovePicker, killers and history in History) ---

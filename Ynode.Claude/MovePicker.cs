@@ -9,8 +9,9 @@ namespace Ynode.Claude;
 //   2. PV move         move of the previous iteration's PV at this ply, checked the same way
 //   3. good noisy      captures and promotions by MVV-LVA whose SEE is >= 0
 //   4. killer 1, 2     quiet moves that caused a cutoff at this ply in a sibling node, checked
-//   5. quiet moves     by history score (not in quiescence, unless in check)
-//   6. bad noisy       the noisy moves that lose material (SEE < 0), kept back from stage 3
+//   5. counter move    the quiet move that last refuted the opponent's previous move, checked
+//   6. quiet moves     by history score (not in quiescence, unless in check)
+//   7. bad noisy       the noisy moves that lose material (SEE < 0), kept back from stage 3
 //
 // A move given by an earlier stage is skipped when it comes again in a later one.
 // Like the generator, the picker gives pseudo-legal moves: the caller still checks legality after MakeMove.
@@ -23,10 +24,11 @@ public ref struct MovePicker
     private const int StageNoisy = 3;
     private const int StageKiller1 = 4;
     private const int StageKiller2 = 5;
-    private const int StageGenerateQuiet = 6;
-    private const int StageQuiet = 7;
-    private const int StageBadNoisy = 8;
-    private const int StageDone = 9;
+    private const int StageCounterMove = 6;
+    private const int StageGenerateQuiet = 7;
+    private const int StageQuiet = 8;
+    private const int StageBadNoisy = 9;
+    private const int StageDone = 10;
 
     // Captures score at most (Piece.Queen + 1) * 8 = 40: a queen promotion goes above all of them
     private const int QueenPromotionBonus = 64;
@@ -48,22 +50,25 @@ public ref struct MovePicker
     private readonly Move pvMove;
     private readonly Move killer1;
     private readonly Move killer2;
+    private readonly Move counterMove;
     private readonly QuietHistory? quietHistory;   // null in quiescence: quiet moves score 0
     private readonly bool noisyOnly;               // quiescence when not in check
 
-    // Quiescence: no PV move, no killers, no history
+    // Quiescence: no PV move, no killers, no counter move, no history
     public MovePicker(Move ttMove, bool noisyOnly)
-        : this(ttMove, Move.None, Move.None, Move.None, null, noisyOnly)
+        : this(ttMove, Move.None, Move.None, Move.None, Move.None, null, noisyOnly)
     {
     }
 
-    // 'ttMove' must already be checked (MoveGen.MoveFromKey does that); PV move and killers are checked here.
-    public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, QuietHistory? quietHistory, bool noisyOnly)
+    // 'ttMove' must already be checked (MoveGen.MoveFromKey does that); PV move, killers and counter move are checked here.
+    public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, Move counterMove,
+                      QuietHistory? quietHistory, bool noisyOnly)
     {
         this.ttMove = ttMove;
         this.pvMove = pvMove;
         this.killer1 = killer1;
         this.killer2 = killer2;
+        this.counterMove = counterMove;
         this.quietHistory = quietHistory;
         this.noisyOnly = noisyOnly;
         stage = StageTTMove;
@@ -148,7 +153,7 @@ public ref struct MovePicker
 
                 case StageKiller1:
                     stage = StageKiller2;
-                    if (IsNewKiller(in pos, killer1))
+                    if (IsNewQuiet(in pos, killer1))
                     {
                         return killer1;
                     }
@@ -156,10 +161,19 @@ public ref struct MovePicker
                     break;
 
                 case StageKiller2:
-                    stage = StageGenerateQuiet;
-                    if (killer2 != killer1 && IsNewKiller(in pos, killer2))
+                    stage = StageCounterMove;
+                    if (killer2 != killer1 && IsNewQuiet(in pos, killer2))
                     {
                         return killer2;
+                    }
+
+                    break;
+
+                case StageCounterMove:
+                    stage = StageGenerateQuiet;
+                    if (counterMove != killer1 && counterMove != killer2 && IsNewQuiet(in pos, counterMove))
+                    {
+                        return counterMove;
                     }
 
                     break;
@@ -214,15 +228,16 @@ public ref struct MovePicker
         return !noisyOnly || move.IsCapture || move.IsPromotion;
     }
 
-    // A killer is played only if it is a quiet move here, was not given already, and is pseudo-legal.
-    // (A killer is stored as a quiet move: if its target square is occupied now, IsPseudoLegal rejects it.)
-    private readonly bool IsNewKiller(in Pos pos, Move killer)
+    // A killer or counter move is played only if it is a quiet move here, was not given already (TT, PV),
+    // and is pseudo-legal. (Both are stored as quiet moves: if the target square is occupied now,
+    // IsPseudoLegal rejects it.)
+    private readonly bool IsNewQuiet(in Pos pos, Move move)
     {
-        return killer != Move.None
-            && killer != ttMove
-            && killer != pvMove
-            && !killer.IsCapture && !killer.IsPromotion
-            && MoveGen.IsPseudoLegal(in pos, killer);
+        return move != Move.None
+            && move != ttMove
+            && move != pvMove
+            && !move.IsCapture && !move.IsPromotion
+            && MoveGen.IsPseudoLegal(in pos, move);
     }
 
     // Captures: most valuable victim, least valuable attacker (victim * 8 - attacker: QxP < PxQ).
@@ -257,7 +272,7 @@ public ref struct MovePicker
     }
 
     // Selection sort, one step: the best remaining move, skipping the moves already given
-    // (TT, PV, killers: none of them can be in both the noisy and the quiet list).
+    // (TT, PV, killers, counter move: none of them can be in both the noisy and the quiet list).
     private Move PickBest()
     {
         while (index < moves.Count)
@@ -278,10 +293,19 @@ public ref struct MovePicker
             }
 
             Move move = moves[index++];
-            if (move != ttMove && move != pvMove && move != killer1 && move != killer2)
+            if (move == ttMove || move == pvMove)
             {
-                return move;
+                continue;
             }
+
+            // Killers and the counter move were given only if quiet: a noisy move equal to one of them was not
+            bool quiet = !move.IsCapture && !move.IsPromotion;
+            if (quiet && (move == killer1 || move == killer2 || move == counterMove))
+            {
+                continue;
+            }
+
+            return move;
         }
         return Move.None;
     }

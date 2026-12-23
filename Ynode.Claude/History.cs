@@ -11,15 +11,18 @@ public sealed class History
 
     public readonly Killers Killers = new Killers();
     public readonly QuietHistory Quiet = new QuietHistory();
+    public readonly CounterMoves CounterMoves = new CounterMoves();
 
     // New game (ucinewgame, each bench position): forget everything
     public void Clear()
     {
         Killers.ClearAll();
         Quiet.Clear();
+        CounterMoves.Clear();
     }
 
     // New search (go): killers belong to the old root's plies; history is kept but weighs less
+    // (counter moves are kept: they do not depend on the root)
     public void NewSearch()
     {
         Killers.ClearAll();
@@ -28,9 +31,17 @@ public sealed class History
 
     // A quiet move caused a beta cutoff: every table learns it here.
     // 'quietsTried': the quiet moves searched before it in this node; they did not cut, so they get a penalty.
-    public void UpdateQuietCutoff(Move move, int color, int depth, int ply, ref MoveList quietsTried)
+    // 'previousMove' / 'previousPiece': the opponent's move into this node (Move.None after a null move
+    // or at the root) and its moving piece with color.
+    public void UpdateQuietCutoff(Move move, int color, int depth, int ply, ref MoveList quietsTried,
+                                  Move previousMove, int previousPiece)
     {
         Killers.Add(ply, move);
+
+        if (previousMove != Move.None)
+        {
+            CounterMoves.SetMove(previousPiece, previousMove.To, move);
+        }
 
         int amount = Bonus(depth);
         Quiet.AddBonus(color, move, amount);

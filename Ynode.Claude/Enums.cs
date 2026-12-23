@@ -23,6 +23,14 @@ public static class Piece
 
     public const int Count = 6;   // Pawn .. King
 
+    // A piece together with its color, 0..11: white pawn .. white king, black pawn .. black king
+    public const int ColoredCount = Color.Count * Count;
+
+    public static int WithColor(int color, int piece)
+    {
+        return color * Count + piece;
+    }
+
     // Index in these strings == piece value
     private const string WhiteFenChars = "PNBRQK";
     private const string BlackFenChars = "pnbrqk";
