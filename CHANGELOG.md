@@ -4,6 +4,25 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 (`Ynode.Claude_0001`), the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
 Every version after 0001 is accepted only after an Elo test against the previous one.
 
+## 0006 – Static exchange evaluation (2026-12-23)
+
+Test vs 0005: +35 ± 45 Elo after 149 games, SPRT (0, 15) not decided (LLR 0.79); accepted at
+the cut-off agreed in advance (Elo > 0). All four runs together (290 games): about +28 Elo.
+
+- `SEE` class: swap-list exchange on the target square, least valuable attacker first, x-rays
+  re-scanned after each capture; promotions and en passant of the move; the king only captures
+  when it cannot be taken back; pins, checks and recapture promotions ignored. Piece values from
+  `Eval.PieceValue`, king 20000. Cross-checked against a brute-force exchange search
+  (375,440 positions, 10,025,750 moves, 0 differences)
+- `SEE.TakesEqualOrMore`: a capture of a piece worth at least the capturer, SEE known >= 0
+- `Pos.AttackersTo(square, occupied)`: attackers of both colors
+- MovePicker: noisy moves with SEE < 0 are kept back (moved to the front of the move list) and given
+  after the quiet moves; `IsBadNoisy`, `SeeKnown`, `LastSee` for the search
+- Quiescence: not in check, the loop stops at the first losing capture
+- SEE pruning: depth <= 8, not the root, not in check, never the first move, not near a forced loss,
+  not for checking moves: skipped if SEE < −100 · depth (quiet) or −20 · depth² (noisy)
+- Bench: 89534
+
 ## 0005 – Reverse futility, futility and late move pruning (2026-12-23)
 
 Test vs 0004: +147 ± 79 Elo, SPRT (0, 30) passed after 55 games (details in the release notes).

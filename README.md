@@ -6,7 +6,7 @@ Author: Orhan Öztürk, supported by Claude.
 
 ## Status
 
-Version **0005**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
+Version **0006**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
 and the [Releases](../../releases) page for each version's test result against the previous one.
 Every new version is accepted only after an Elo test against the previous one.
 
@@ -22,11 +22,14 @@ Every new version is accepted only after an Elo test against the previous one.
 - Aspiration windows (from depth 4, ±25, widened on fail low / high)
 - Null move pruning (R = 3)
 - Late move reductions (logarithmic table, zero-window search with full re-search)
-- Shallow-node pruning: reverse futility, futility, late move pruning
+- Shallow-node pruning: reverse futility, futility, late move pruning, SEE pruning
+- Static exchange evaluation (SEE), cross-checked against a brute-force exchange search
 - A stopped iteration still counts: a root move proven better than the previous best is played
 
 **Move ordering**
-- Staged move generation: TT move → PV move → captures (MVV-LVA) → killers → quiet moves
+- Staged move generation: TT move → PV move → good captures (MVV-LVA, SEE >= 0) → killers →
+  quiet moves → losing captures
+- Quiescence skips losing captures (SEE < 0)
 - Killer moves (two per ply) and quiet history
 
 **Evaluation**
@@ -39,15 +42,16 @@ Every new version is accepted only after an Elo test against the previous one.
 
 | Version | vs previous | Elo |
 |---|---|---|
+| 0006 | 0005 | +35 ± 45 |
 | 0005 | 0004 | +147 ± 79 |
 | 0004 | 0003 | +134 ± 43 |
 | 0003 | 0002 | +176 ± 62 |
 | 0002 | 0001 | +195 ± 69 |
 | 0001 | material only | +52 ± 68 |
 
-**Planned next**: static exchange evaluation (SEE) for move ordering and pruning, then
-continuation histories, finer late move reductions, and later an own NNUE trained on the
-engine's own games.
+**Planned next**: principal variation search, history malus, countermoves and continuation
+histories, quiescence TT probes, finer late move reductions; later a stronger evaluation and an
+own NNUE trained on the engine's own games.
 
 ## Using the engine
 
@@ -89,6 +93,41 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 
 All versions, newest first. The same text is on each version's [release](../../releases) page.
 
+### Ynode.Claude 0006
+
+Static exchange evaluation (SEE).
+
+#### Changes
+- `SEE` class: the material result of the exchange on a move's target square, least valuable
+  attacker first, x-rays included; promotions and en passant of the move itself; the king only
+  captures when it cannot be taken back. Cross-checked against a brute-force exchange search on
+  10 million moves (0 differences)
+- Move ordering: captures and promotions that lose material (SEE < 0) are tried after the quiet moves
+- Quiescence: losing captures are skipped when not in check
+- SEE pruning: in a shallow node (depth <= 8, not the root, not in check, never the first move)
+  a move that does not give check is skipped if its SEE is below −100 per ply (quiet moves)
+  or −20 per ply² (captures)
+- Captures of a piece worth at least the capturer skip the SEE computation (never < 0)
+- `Pos.AttackersTo`: attackers of a square for a given occupancy
+- Bench: 89534 (0005: 254051)
+
+#### Test vs 0005
+
+| | |
+|---|---|
+| Games | 149 |
+| Result (W – L – D) | 56 – 41 – 52 |
+| Score | 55.0 % |
+| Elo | +35 ± 45 |
+| Time forfeits | 1 (lost by 0005) |
+| Time control | 5 s + 0.5 s, Hash 32 MB, Karpov.pgn openings |
+| SPRT (0, 15) | not decided, LLR 0.79 (bounds ±2.94); stopped at the cut-off agreed in advance |
+
+The test machine shut down from overheating three times, so the match was run four times.
+The three cut-short runs (141 games, 53 – 45 – 43) point the same way: all 290 games together
+give 109 – 86 – 95, about +28 Elo.
+
+---
 ### Ynode.Claude 0005
 
 Reverse futility, futility and late move pruning.
