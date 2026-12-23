@@ -384,8 +384,9 @@ public sealed class Searcher
         int lmpLimit = improving ? LmpBase + depth * depth : (LmpBase + depth * depth) / 2;
         int quietMoves = 0;
 
-        // Quiet moves searched without a cutoff: they get a history penalty if a later quiet move cuts
+        // Quiet moves and captures searched without a cutoff: they get a history penalty if a later move cuts
         var quietsTried = new MoveList();
+        var capturesTried = new MoveList();
 
         // SEE pruning: shallow, not the root, not in check
         bool seeNode = ply > 0 && !inCheck && depth <= SeeMaxDepth;
@@ -521,7 +522,13 @@ public sealed class Searcher
                     {
                         if (quiet)
                         {
-                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, previous1, previous2);
+                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, ref capturesTried,
+                                                      previous1, previous2);
+                        }
+                        else
+                        if (move.IsCapture)
+                        {
+                            history.UpdateCaptureCutoff(move, us, depth, ref capturesTried);
                         }
 
                         break;   // beta cutoff: the opponent will avoid this line
@@ -532,6 +539,11 @@ public sealed class Searcher
             if (quiet)
             {
                 quietsTried.Add(move);
+            }
+            else
+            if (move.IsCapture)
+            {
+                capturesTried.Add(move);
             }
         }
 
