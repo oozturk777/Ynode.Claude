@@ -36,6 +36,11 @@ public sealed class Searcher
     private const int RfpMaxDepth = 6;
     private const int RfpMargin = 80;               // centipawns per ply of depth left
 
+    // Futility pruning: in a shallow node so far below alpha that a quiet move cannot help, skip quiet moves
+    private const int FutilityMaxDepth = 3;
+    private const int FutilityBase = 100;           // margin = FutilityBase + FutilityMargin * depth
+    private const int FutilityMargin = 100;
+
     // Aspiration windows: from this depth each iteration starts with a narrow window around the last score
     private const int AspirationMinDepth = 4;
     private const int AspirationWindow = 25;        // half width in centipawns; doubled after each fail
@@ -286,6 +291,13 @@ public sealed class Searcher
         Move killer2 = history.Killer2(ply);
         Move move;
 
+        // Futility: shallow, not on the PV, not in check, and even a generous margin on top of
+        // the static evaluation does not reach alpha: a quiet move will not change that.
+        // Not around mate scores.
+        bool futile = !pvNode && !inCheck && depth <= FutilityMaxDepth
+                      && Math.Abs(alpha) < MateBound
+                      && staticEval + FutilityBase + FutilityMargin * depth <= alpha;
+
         while ((move = picker.Next(in pos)) != Move.None)
         {
             if (!pos.MakeMove(move, out UndoInfo undo))
@@ -293,6 +305,17 @@ public sealed class Searcher
                 continue;   // illegal: own king left in check (already taken back)
             }
             legalMoves++;
+
+            bool quiet = !move.IsCapture && !move.IsPromotion;
+            bool givesCheck = pos.InCheck(pos.SideToMove);
+
+            // Futility pruning: skip quiet moves that do not give check (never the first move:
+            // a searched move gives the node a real score)
+            if (futile && legalMoves > 1 && quiet && !givesCheck)
+            {
+                pos.UnmakeMove(move, in undo);
+                continue;
+            }
 
             int newDepth = depth - 1;
             int score;
@@ -302,9 +325,8 @@ public sealed class Searcher
             if (depth >= LMR.MinDepth
                 && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
                 && !inCheck
-                && !move.IsCapture && !move.IsPromotion
-                && move != killer1 && move != killer2
-                && !pos.InCheck(pos.SideToMove))   // the move gives check
+                && quiet && !givesCheck
+                && move != killer1 && move != killer2)
             {
                 reduction = Math.Min(LMR.Reduction(depth, legalMoves, pvNode), newDepth - 1);   // at least depth 1 left
             }
@@ -340,7 +362,7 @@ public sealed class Searcher
                     SetPv(ref pv, move, in childPv);
                     if (score >= beta)
                     {
-                        if (!move.IsCapture && !move.IsPromotion)
+                        if (quiet)
                         {
                             history.UpdateQuietCutoff(move, pos.SideToMove, depth, ply);
                         }
