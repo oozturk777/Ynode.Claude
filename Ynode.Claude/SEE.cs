@@ -11,8 +11,18 @@ namespace Ynode.Claude;
 // on the last rank is not promoted. The move itself may be a promotion or en passant.
 public static class SEE
 {
-    // Same material values as the evaluation; the king can never be won
-    private static readonly int[] value = { 100, 320, 330, 500, 900, 20000 };
+    // The king can never be won: losing it is worth more than all the other material
+    private const int KingValue = 20000;
+
+    // The evaluation's material values (one source), with the king's value set above
+    private static readonly int[] value = BuildValues();
+
+    private static int[] BuildValues()
+    {
+        int[] values = (int[])Eval.PieceValue.Clone();
+        values[Piece.King] = KingValue;
+        return values;
+    }
 
     public static int PieceValue(int piece)
     {
