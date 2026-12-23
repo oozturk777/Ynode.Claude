@@ -15,7 +15,7 @@ public static class SEE
     private const int KingValue = 20000;
 
     // The evaluation's material values (one source), with the king's value set above
-    private static readonly int[] value = BuildValues();
+    private static readonly int[] pieceValue = BuildValues();
 
     private static int[] BuildValues()
     {
@@ -28,7 +28,7 @@ public static class SEE
     // (the worst case is losing the capturer for the captured piece)
     public static bool TakesEqualOrMore(Move move)
     {
-        return move.IsCapture && !move.IsPromotion && value[move.CapturedPiece] >= value[move.MovingPiece];
+        return move.IsCapture && !move.IsPromotion && pieceValue[move.CapturedPiece] >= pieceValue[move.MovingPiece];
     }
 
     // 'move' must be a pseudo-legal move of the side to move in 'pos'
@@ -45,17 +45,17 @@ public static class SEE
         if (move.Flag == MoveFlag.EnPassant)
         {
             occupied ^= BitOps.SquareBB(to + (us == Color.White ? -8 : 8));   // the captured pawn
-            gain[0] = value[Piece.Pawn];
+            gain[0] = pieceValue[Piece.Pawn];
         }
         else
         {
-            gain[0] = move.IsCapture ? value[move.CapturedPiece] : 0;
+            gain[0] = move.IsCapture ? pieceValue[move.CapturedPiece] : 0;
         }
 
         int onTarget = move.MovingPiece;   // the piece that can be taken next
         if (move.IsPromotion)
         {
-            gain[0] += value[move.PromotionPiece] - value[Piece.Pawn];
+            gain[0] += pieceValue[move.PromotionPiece] - pieceValue[Piece.Pawn];
             onTarget = move.PromotionPiece;
         }
 
@@ -94,7 +94,7 @@ public static class SEE
             }
 
             depth++;
-            gain[depth] = value[onTarget] - gain[depth - 1];
+            gain[depth] = pieceValue[onTarget] - gain[depth - 1];
             onTarget = piece;
             side ^= 1;
         }
