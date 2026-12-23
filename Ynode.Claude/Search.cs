@@ -302,7 +302,7 @@ public sealed class Searcher
             && pos.HasNonPawnMaterial(pos.SideToMove)
             && staticEval >= beta)
         {
-            pos.MakeNullMove(out UndoInfo nullUndo);
+            pos.MakeNullMove(out UnmakeInfo nullUndo);
             int nullScore = -Search(ref pos, depth - 1 - NullMoveReduction, ply + 1, -beta, -beta + 1, ref childPv, false);
             pos.UnmakeNullMove(in nullUndo);
 
@@ -360,7 +360,7 @@ public sealed class Searcher
                 seePrune = see < threshold;
             }
 
-            if (!pos.MakeMove(move, out UndoInfo undo))
+            if (!pos.MakeMove(move, out UnmakeInfo undo))
             {
                 continue;   // illegal: own king left in check (already taken back)
             }
@@ -522,7 +522,7 @@ public sealed class Searcher
                 break;
             }
 
-            if (!pos.MakeMove(move, out UndoInfo undo))
+            if (!pos.MakeMove(move, out UnmakeInfo undo))
             {
                 continue;   // illegal
             }

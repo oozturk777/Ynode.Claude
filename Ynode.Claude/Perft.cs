@@ -18,7 +18,7 @@ public static class Perft
         for (int i = 0; i < moves.Count; i++)
         {
             Move move = moves[i];
-            if (pos.MakeMove(move, out UndoInfo undo))   // false: illegal, already taken back
+            if (pos.MakeMove(move, out UnmakeInfo undo))   // false: illegal, already taken back
             {
                 nodes += Count(ref pos, depth - 1);
                 pos.UnmakeMove(move, in undo);
@@ -38,7 +38,7 @@ public static class Perft
         for (int i = 0; i < moves.Count; i++)
         {
             Move move = moves[i];
-            if (pos.MakeMove(move, out UndoInfo undo))
+            if (pos.MakeMove(move, out UnmakeInfo undo))
             {
                 long nodes = Count(ref pos, depth - 1);
                 Console.WriteLine($"{move.ToUci()}: {nodes}");

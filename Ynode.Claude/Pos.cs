@@ -291,7 +291,7 @@ public struct Pos
     // Plays a pseudo-legal move. A move that leaves the own king in check is illegal:
     // it is taken back here and false is returned (the position is unchanged).
     // Only a move that returned true is taken back by the caller, with UnmakeMove and this 'undo'.
-    public bool MakeMove(Move move, out UndoInfo undo)
+    public bool MakeMove(Move move, out UnmakeInfo undo)
     {
         DoMove(move, out undo);
         if (InCheck(SideToMove ^ 1))
@@ -306,7 +306,7 @@ public struct Pos
     // Is the pseudo-legal 'move' legal here? (made and taken back: the position does not change)
     public bool IsLegal(Move move)
     {
-        if (!MakeMove(move, out UndoInfo undo))
+        if (!MakeMove(move, out UnmakeInfo undo))
         {
             return false;
         }
@@ -317,9 +317,9 @@ public struct Pos
 
     // Plays the move on the board, no legality check.
     // 'undo' receives the state that UnmakeMove needs to take the move back.
-    private void DoMove(Move move, out UndoInfo undo)
+    private void DoMove(Move move, out UnmakeInfo undo)
     {
-        undo = new UndoInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
+        undo = new UnmakeInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
 
         int us = SideToMove;
         int them = us ^ 1;
@@ -405,7 +405,7 @@ public struct Pos
     }
 
     // Takes back a move made with MakeMove. 'undo' must be the one MakeMove gave for this move.
-    public void UnmakeMove(Move move, in UndoInfo undo)
+    public void UnmakeMove(Move move, in UnmakeInfo undo)
     {
         int us = SideToMove ^ 1;   // the side that made the move
         int them = SideToMove;
@@ -448,9 +448,9 @@ public struct Pos
     // Null move ("pass"): only the side to move changes. Used by null move pruning, never legal in a game.
     // - the en passant right is lost
     // - FiftyMoveCnt = 0: a pass is not a real move, so repetition detection must not look back across it
-    public void MakeNullMove(out UndoInfo undo)
+    public void MakeNullMove(out UnmakeInfo undo)
     {
-        undo = new UndoInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
+        undo = new UnmakeInfo(CastlingRights, EPSquare, FiftyMoveCnt, HashKey);
         ulong hash = HashKey;
 
         if (EPSquare != Square.None)
@@ -467,7 +467,7 @@ public struct Pos
         Debug.Assert(HashKey == ComputeHash(), "MakeNullMove: incremental hash is wrong");
     }
 
-    public void UnmakeNullMove(in UndoInfo undo)
+    public void UnmakeNullMove(in UnmakeInfo undo)
     {
         SideToMove ^= 1;
         EPSquare = undo.EPSquare;
