@@ -272,6 +272,11 @@ public sealed class Searcher
             }
         }
 
+        // The children of this node start without killers: killers left in ply + 1 come from
+        // another part of the tree and are less likely to fit here.
+        // ply + 1 <= MaxPly - 1: deeper nodes returned above.
+        history.Killers.Clear(ply + 1);
+
         var childPv = new PvPath();
         bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
 
