@@ -51,25 +51,25 @@ public ref struct MovePicker
     private readonly Move killer1;
     private readonly Move killer2;
     private readonly Move counterMove;
-    private readonly QuietHistory? quietHistory;   // null in quiescence: quiet moves score 0
+    private readonly History history;              // quiet move scores
     private readonly bool noisyOnly;               // quiescence when not in check
 
-    // Quiescence: no PV move, no killers, no counter move, no history
-    public MovePicker(Move ttMove, bool noisyOnly)
-        : this(ttMove, Move.None, Move.None, Move.None, Move.None, null, noisyOnly)
+    // Quiescence: no PV move, no killers, no counter move (quiet moves only come in check)
+    public MovePicker(Move ttMove, History history, bool noisyOnly)
+        : this(ttMove, Move.None, Move.None, Move.None, Move.None, history, noisyOnly)
     {
     }
 
     // 'ttMove' must already be checked (MoveGen.MoveFromKey does that); PV move, killers and counter move are checked here.
     public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, Move counterMove,
-                      QuietHistory? quietHistory, bool noisyOnly)
+                      History history, bool noisyOnly)
     {
         this.ttMove = ttMove;
         this.pvMove = pvMove;
         this.killer1 = killer1;
         this.killer2 = killer2;
         this.counterMove = counterMove;
-        this.quietHistory = quietHistory;
+        this.history = history;
         this.noisyOnly = noisyOnly;
         stage = StageTTMove;
     }
@@ -267,7 +267,7 @@ public ref struct MovePicker
     {
         for (int i = start; i < moves.Count; i++)
         {
-            scores[i] = quietHistory != null ? quietHistory.GetScore(color, moves[i]) : 0;
+            scores[i] = history.Quiet.GetScore(color, moves[i]);
         }
     }
 

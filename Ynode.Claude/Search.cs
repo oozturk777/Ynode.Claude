@@ -345,7 +345,7 @@ public sealed class Searcher
                          : Move.None;
 
         var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2, counterMove,
-                                    history.Quiet, noisyOnly: false);
+                                    history, noisyOnly: false);
         int us = pos.SideToMove;
 
         int bestScore = -Infinity;
@@ -545,7 +545,7 @@ public sealed class Searcher
         }
 
         // In check: all moves (a check must be answered); otherwise noisy moves only
-        var picker = new MovePicker(Move.None, noisyOnly: !inCheck);
+        var picker = new MovePicker(Move.None, history, noisyOnly: !inCheck);
         int legalMoves = 0;
         var childPv = new PvPath();
         Move move;
