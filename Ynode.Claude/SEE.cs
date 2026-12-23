@@ -19,6 +19,13 @@ public static class SEE
         return value[piece];
     }
 
+    // A capture of a piece worth at least the capturer: its SEE is >= 0 without computing it
+    // (the worst case is losing the capturer for the captured piece)
+    public static bool CannotLoseMaterial(Move move)
+    {
+        return move.IsCapture && !move.IsPromotion && value[move.CapturedPiece] >= value[move.MovingPiece];
+    }
+
     // 'move' must be a pseudo-legal move of the side to move in 'pos'
     public static int Evaluate(in Pos pos, Move move)
     {

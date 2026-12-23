@@ -45,6 +45,11 @@ public sealed class Searcher
     private const int LmpMaxDepth = 3;
     private const int LmpBase = 3;
 
+    // SEE pruning: in a shallow node skip moves that lose too much material on their target square
+    private const int SeeMaxDepth = 8;
+    private const int SeeQuietMargin = 100;         // quiet moves: skipped if SEE < -SeeQuietMargin * depth
+    private const int SeeNoisyMargin = 20;          // captures: skipped if SEE < -SeeNoisyMargin * depth * depth
+
     // Aspiration windows: from this depth each iteration starts with a narrow window around the last score
     private const int AspirationMinDepth = 4;
     private const int AspirationWindow = 25;        // half width in centipawns; doubled after each fail
@@ -332,8 +337,24 @@ public sealed class Searcher
         int lmpLimit = LmpBase + depth * depth;
         int quietMoves = 0;
 
+        // SEE pruning: shallow, not the root, not in check
+        bool seeNode = ply > 0 && !inCheck && depth <= SeeMaxDepth;
+
         while ((move = picker.Next(in pos)) != Move.None)
         {
+            bool quiet = !move.IsCapture && !move.IsPromotion;
+
+            // SEE pruning, decided here (SEE needs the position before the move) and applied after
+            // MakeMove, where it is known whether the move gives check. Never the first move, and
+            // only once a searched move has a score that is not a forced loss.
+            bool seePrune = false;
+            if (seeNode && legalMoves > 0 && bestScore > -MateBound && !SEE.CannotLoseMaterial(move))
+            {
+                int threshold = quiet ? -SeeQuietMargin * depth : -SeeNoisyMargin * depth * depth;
+                int see = picker.SeeKnown ? picker.LastSee : SEE.Evaluate(in pos, move);
+                seePrune = see < threshold;
+            }
+
             if (!pos.MakeMove(move, out UndoInfo undo))
             {
                 continue;   // illegal: own king left in check (already taken back)
@@ -341,8 +362,13 @@ public sealed class Searcher
 
             legalMoves++;
 
-            bool quiet = !move.IsCapture && !move.IsPromotion;
             bool givesCheck = pos.InCheck(pos.SideToMove);
+
+            if (seePrune && !givesCheck)
+            {
+                pos.UnmakeMove(move, in undo);
+                continue;
+            }
 
             // Futility pruning: skip quiet moves that do not give check (never the first move:
             // a searched move gives the node a real score)
