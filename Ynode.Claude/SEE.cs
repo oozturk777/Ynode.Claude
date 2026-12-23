@@ -24,11 +24,6 @@ public static class SEE
         return values;
     }
 
-    public static int PieceValue(int piece)
-    {
-        return value[piece];
-    }
-
     // A capture of a piece worth at least the capturer: its SEE is >= 0 without computing it
     // (the worst case is losing the capturer for the captured piece)
     public static bool TakesEqualOrMore(Move move)
