@@ -226,7 +226,8 @@ public sealed class Searcher
                 alpha = -Infinity;   // the score jumps a lot: give up the window
                 beta = Infinity;
             }
-            else if (score <= alpha)
+            else
+            if (score <= alpha)
             {
                 alpha = Math.Max(score - window, -Infinity);   // fail low: the position is worse than expected
             }

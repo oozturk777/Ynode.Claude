@@ -113,7 +113,8 @@ public static class Uci
         {
             fen = Pos.StartFen;
         }
-        else if (tokens[1] == "fen" && fenEnd > 2)
+        else
+        if (tokens[1] == "fen" && fenEnd > 2)
         {
             fen = string.Join(' ', tokens, 2, fenEnd - 2);
         }

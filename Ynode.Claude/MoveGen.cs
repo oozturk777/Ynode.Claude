@@ -264,19 +264,22 @@ public static class MoveGen
             {
                 flag = MoveFlag.DoublePawnPush;
             }
-            else if (to == pos.EPSquare && captured == Piece.None && Square.File(from) != Square.File(to))
+            else
+            if (to == pos.EPSquare && captured == Piece.None && Square.File(from) != Square.File(to))
             {
                 flag = MoveFlag.EnPassant;
                 captured = Piece.Pawn;
             }
         }
-        else if (piece == Piece.King)
+        else
+        if (piece == Piece.King)
         {
             if (to - from == 2)
             {
                 flag = MoveFlag.ShortCastle;
             }
-            else if (to - from == -2)
+            else
+            if (to - from == -2)
             {
                 flag = MoveFlag.LongCastle;
             }
