@@ -6,7 +6,7 @@ Author: Orhan Öztürk, supported by Claude.
 
 ## Status
 
-Version **0006**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
+Version **0007**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
 and the [Releases](../../releases) page for each version's test result against the previous one.
 Every new version is accepted only after an Elo test against the previous one.
 
@@ -18,19 +18,22 @@ Every new version is accepted only after an Elo test against the previous one.
 **Search**
 - Iterative deepening, alpha-beta (negamax, fail-soft), quiescence search
 - Check extension, fifty-move rule, repetition detection (game history + search path)
-- Transposition table: 1 MB – 64 GB, lock-free entries ready for several threads
+- Transposition table: 1 MB – 64 GB, lock-free entries ready for several threads; also used in quiescence
+- Principal variation search (zero window for every move after the first)
 - Aspiration windows (from depth 4, ±25, widened on fail low / high)
 - Null move pruning (R = 3)
-- Late move reductions (logarithmic table, zero-window search with full re-search)
+- Late move reductions (logarithmic table, re-searched at full depth if the move beats alpha)
 - Shallow-node pruning: reverse futility, futility, late move pruning, SEE pruning
 - Static exchange evaluation (SEE), cross-checked against a brute-force exchange search
 - A stopped iteration still counts: a root move proven better than the previous best is played
 
 **Move ordering**
 - Staged move generation: TT move → PV move → good captures (MVV-LVA, SEE >= 0) → killers →
-  quiet moves → losing captures
+  counter move → quiet moves → losing captures
 - Quiescence skips losing captures (SEE < 0)
-- Killer moves (two per ply) and quiet history
+- Killer moves (two per ply), counter moves
+- Quiet move score: from-to history + continuation history (one and two plies back);
+  bonus for the cutoff move, penalty for the quiet moves tried before it, gravity-bounded scores
 
 **Evaluation**
 - Hand-made: material + rule-based piece-square tables, blended by game phase
@@ -42,6 +45,7 @@ Every new version is accepted only after an Elo test against the previous one.
 
 | Version | vs previous | Elo |
 |---|---|---|
+| 0007 | 0006 | +173 ± 91 |
 | 0006 | 0005 | +35 ± 45 |
 | 0005 | 0004 | +147 ± 79 |
 | 0004 | 0003 | +134 ± 43 |
@@ -49,9 +53,9 @@ Every new version is accepted only after an Elo test against the previous one.
 | 0002 | 0001 | +195 ± 69 |
 | 0001 | material only | +52 ± 68 |
 
-**Planned next**: principal variation search, history malus, countermoves and continuation
-histories, quiescence TT probes, finer late move reductions; later a stronger evaluation and an
-own NNUE trained on the engine's own games.
+**Planned next**: an "improving" flag and finer late move reductions (history-based, losing
+captures), capture history; later a stronger evaluation and an own NNUE trained on the engine's
+own games.
 
 ## Using the engine
 
@@ -92,6 +96,46 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 ## Release notes
 
 All versions, newest first. The same text is on each version's [release](../../releases) page.
+
+### Ynode.Claude 0007
+
+Move ordering learned from the search (history bonus / penalty, counter moves, continuation history),
+full principal variation search and the transposition table in quiescence.
+
+#### Changes
+- History split into its own classes, all held by `History`: `Killers`, `QuietHistory`,
+  `CounterMoves`, `ContinuationHistory`
+- Quiet history: the quiet move that causes a beta cutoff gets a bonus, the quiet moves searched before
+  it in the same node get a penalty; "gravity" update keeps every score within ±16384
+  (amount per cutoff: min(16·d² + 32·d + 16, 1200))
+- Search stack: the move played at every ply of the current path (two entries before the root)
+- Counter moves: the quiet move that last refuted the opponent's previous move
+  ([piece][to square] of that move), tried right after the killers, not reduced by LMR
+- Continuation history: how well a quiet move answered the move one ply earlier and two plies
+  earlier ([previous piece][previous to][piece][to]); quiet move score = from-to history + both
+- Killers of the next ply are cleared on entering a node
+- Principal variation search: the first move with the full window, every later move with a zero window
+  (reduced if LMR applies), searched again only if it beats alpha
+- Quiescence uses the transposition table: cutoffs by bound, TT move first, results stored with depth 0;
+  a quiescence result never replaces a result of the main search
+- Clean-ups: named sizes instead of bare numbers (`Color.Count`, `Piece.Count`, `Square.Count` …),
+  `UndoInfo` → `UnmakeInfo`, `TTable.Probe` → `LookUp`
+- Same depth with far fewer nodes: bench 10 from 3.79 million to 0.99 million nodes
+- Bench: 29328 (0006: 89534)
+
+#### Test vs 0006
+
+| | |
+|---|---|
+| Games | 39 |
+| Result (W – L – D) | 21 – 3 – 15 |
+| Score | 73.1 % |
+| Elo | +173 ± 91 |
+| Time forfeits | none |
+| Time control | 5 s + 0.5 s, Hash 32 MB, Karpov.pgn openings |
+| SPRT (0, 30) | H1 accepted (bounds ±2.94) |
+
+---
 
 ### Ynode.Claude 0006
 

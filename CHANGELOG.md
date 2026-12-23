@@ -4,6 +4,28 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 (`Ynode.Claude_0001`), the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
 Every version after 0001 is accepted only after an Elo test against the previous one.
 
+## 0007 – History package, principal variation search, TT in quiescence (2026-12-23)
+
+Test vs 0006: +173 ± 91 Elo, SPRT (0, 30) passed after 39 games (21 – 3 – 15; details in the release notes).
+
+- `History` holds separate classes: `Killers`, `QuietHistory`, `CounterMoves`, `ContinuationHistory`
+- Quiet history: bonus for the cutoff move, penalty for the quiet moves searched before it;
+  gravity update (score += change − score · |change| / 16384); amount min(16·d² + 32·d + 16, 1200)
+- Search stack (`SearchStackItem[]` in `Searcher`): the move of every ply, two entries before the root
+- Counter moves [previous piece][previous to]: picker stage after the killers, not reduced by LMR
+- Continuation history [previous piece][previous to][piece][to] for one and two plies back;
+  quiet move score = from-to history + both
+- Killers of ply + 1 cleared on entering a node
+- MovePicker takes the `History` container (also in quiescence: check evasions ordered by history);
+  killers and the counter move are skipped later only as quiet moves
+- Full principal variation search: zero window for every move after the first, re-searched
+  at full depth / with the full window only when needed
+- Quiescence: TT cutoffs, TT move first, results stored with depth 0; a depth-0 result never
+  replaces a main search result
+- Named sizes (`Color.Count`, `Piece.Count`, `Piece.ColoredCount`, `Castling.Count`,
+  `Square.FileCount` …), `UndoInfo` → `UnmakeInfo`, `TTable.Probe` → `LookUp`
+- Bench: 29328
+
 ## 0006 – Static exchange evaluation (2026-12-23)
 
 Test vs 0005: +35 ± 45 Elo after 149 games, SPRT (0, 15) not decided (LLR 0.79); accepted at
