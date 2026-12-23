@@ -191,15 +191,15 @@ public static class Uci
             {
                 case "depth":     limits.Depth = value;       i++; break;
                 case "movetime":  limits.MoveTime = value;    i++; break;
-                case "wtime":     limits.WhiteTime = value;   i++; break;
-                case "btime":     limits.BlackTime = value;   i++; break;
+                case "wtime":     limits.WhiteTime = value;   limits.HasClock = true;   i++; break;
+                case "btime":     limits.BlackTime = value;   limits.HasClock = true;   i++; break;
                 case "winc":      limits.WhiteInc = value;    i++; break;
                 case "binc":      limits.BlackInc = value;    i++; break;
                 case "movestogo": limits.MovesToGo = value;   i++; break;
             }
         }
 
-        bool hasLimit = limits.Depth > 0 || limits.MoveTime > 0 || limits.WhiteTime > 0 || limits.BlackTime > 0;
+        bool hasLimit = limits.Depth > 0 || limits.MoveTime > 0 || limits.HasClock;
         if (!hasLimit)
         {
             limits.Infinite = true;

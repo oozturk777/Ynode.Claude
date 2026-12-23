@@ -14,6 +14,7 @@ public struct SearchLimits
     public int BlackInc;    // go binc <ms>
     public int MovesToGo;   // go movestogo <n>
     public bool Infinite;   // go infinite (also a bare "go")
+    public bool HasClock;   // wtime or btime was given (then 0 or less means: no time left, not "not given")
 }
 
 // Iterative deepening + alpha-beta (negamax) + quiescence.
@@ -814,18 +815,20 @@ public sealed class Searcher
             return;
         }
 
-        int time = side == Color.White ? limits.WhiteTime : limits.BlackTime;
-        int inc = side == Color.White ? limits.WhiteInc : limits.BlackInc;
-        if (time <= 0)
+        if (!limits.HasClock)
         {
             return;   // no clock given (e.g. "go depth 6"): only the depth limits the search
         }
+
+        // A clock at 0 or below (the GUI's clock ran out, or it is late): move at once, never search without a limit
+        int time = Math.Max(side == Color.White ? limits.WhiteTime : limits.BlackTime, 1);
+        int inc = side == Color.White ? limits.WhiteInc : limits.BlackInc;
 
         int movesToGo = limits.MovesToGo > 0 ? limits.MovesToGo : DefaultMovesToGo;
         long available = Math.Max(1, time - MoveOverhead);
         long target = time / movesToGo + inc * 3 / 4;   // time we would like to spend on this move
 
-        hardLimitMs = Math.Min(target * 3, available * 3 / 4);
+        hardLimitMs = Math.Max(1, Math.Min(target * 3, available * 3 / 4));
         // Each iteration takes about as long as all earlier ones together:
         // past half the target the next one would overshoot it.
         softLimitMs = Math.Min(target / 2, hardLimitMs);
