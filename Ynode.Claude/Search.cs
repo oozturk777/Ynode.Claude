@@ -26,6 +26,14 @@ public sealed class Searcher
     public const int MateBound = Mate - MaxPly;     // |score| >= MateBound means a forced mate
 
     private const int MoveOverhead = 30;            // ms kept back for GUI / OS delays
+
+    // Soft limit scaling (percent): best move changed in the last iteration / stable for
+    // StableIterations or more; extra when the score fell by more than ScoreDropMargin
+    private const int UnstablePercent = 140;
+    private const int StablePercent = 70;
+    private const int StableIterations = 3;
+    private const int ScoreDropMargin = 30;
+    private const int ScoreDropPercent = 130;
     private const int DefaultMovesToGo = 30;        // guess when the GUI gives no movestogo
     private const int TimeCheckMask = 2048 - 1;     // look at the clock every 2048 nodes
 
@@ -98,6 +106,7 @@ public sealed class Searcher
     private long nodes;
     private long softLimitMs;   // do not start a new iteration after this
     private long hardLimitMs;   // abort the running iteration after this
+    private bool clockManaged;  // the limits come from the clock (wtime / btime), not from movetime or depth
 
     public Searcher(Action<string> output, TTable ttable)
     {
@@ -147,6 +156,11 @@ public sealed class Searcher
         var rootPv = new PvPath();
         int score = 0;
 
+        // Time management: how many iterations in a row the best move stayed the same,
+        // and the previous iteration's score
+        int stableIterations = 0;
+        int previousScore = 0;
+
         for (int depth = 1; depth <= maxDepth; depth++)
         {
             score = AspirationSearch(ref pos, depth, score, ref rootPv, out Move partialBest);
@@ -163,11 +177,15 @@ public sealed class Searcher
                 break;
             }
 
+            stableIterations = depth > 1 && rootPv[0] == bestMove ? stableIterations + 1 : 0;
+            int scoreDrop = depth > 1 ? previousScore - score : 0;
+            previousScore = score;
+
             bestMove = rootPv[0];
             previousPv = rootPv;
             PrintInfo(depth, score);
 
-            if (clock.ElapsedMilliseconds >= softLimitMs)
+            if (clock.ElapsedMilliseconds >= AdjustedSoftLimit(stableIterations, scoreDrop))
             {
                 break;   // the next iteration would most likely not finish in time
             }
@@ -751,10 +769,32 @@ public sealed class Searcher
 
     // --- Time ---
 
+    // The soft limit scaled by how sure the search is: a best move that keeps changing needs more time,
+    // one that stayed the same for several iterations needs less; a falling score needs more.
+    // Only with a clock (not with movetime or depth); never past the hard limit.
+    private long AdjustedSoftLimit(int stableIterations, int scoreDrop)
+    {
+        if (!clockManaged)
+        {
+            return softLimitMs;
+        }
+
+        long percent = stableIterations == 0 ? UnstablePercent
+                     : stableIterations >= StableIterations ? StablePercent
+                     : 100;
+        if (scoreDrop > ScoreDropMargin)
+        {
+            percent = percent * ScoreDropPercent / 100;
+        }
+
+        return Math.Min(softLimitMs * percent / 100, hardLimitMs);
+    }
+
     private void SetTimeLimits(int side, in SearchLimits limits)
     {
         softLimitMs = long.MaxValue;
         hardLimitMs = long.MaxValue;
+        clockManaged = false;
 
         if (limits.Infinite)
         {
@@ -783,6 +823,7 @@ public sealed class Searcher
         // Each iteration takes about as long as all earlier ones together:
         // past half the target the next one would overshoot it.
         softLimitMs = Math.Min(target / 2, hardLimitMs);
+        clockManaged = true;
     }
 
     // Counts the node and, every 2048 nodes, compares the clock with the hard limit.
