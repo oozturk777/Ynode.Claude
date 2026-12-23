@@ -128,6 +128,20 @@ public sealed class Engine
         thread.Join();
     }
 
+    // "datagen <file> <games> <nodes> <seed>": self-play training data. Waits until it is done.
+    // Uses its own table and searcher, and switches this process to the material-only evaluation.
+    public void Datagen(string path, int games, long nodes, int seed)
+    {
+        Stop();
+        var thread = new Thread(() => Ynode.Claude.Datagen.Run(path, games, nodes, seed, output), SearchStackSize)
+        {
+            IsBackground = true,
+            Name = "Datagen"
+        };
+        thread.Start();
+        thread.Join();
+    }
+
     // Runs on the search thread
     private void Search(Pos pos, SearchLimits limits, ulong[] keys)
     {

@@ -88,6 +88,18 @@ public static class Uci
                     engine.Bench(benchDepth);
                     break;
 
+                case "datagen":
+                    // datagen <file> <games> <nodes> <seed>
+                    if (tokens.Length > 4
+                        && int.TryParse(tokens[2], out int games) && games > 0
+                        && long.TryParse(tokens[3], out long nodes) && nodes > 0
+                        && int.TryParse(tokens[4], out int seed))
+                    {
+                        engine.Datagen(tokens[1], games, nodes, seed);
+                    }
+
+                    break;
+
                 default:
                     // Unknown commands are ignored, as the UCI standard requires
                     break;

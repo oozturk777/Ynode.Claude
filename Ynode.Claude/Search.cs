@@ -15,6 +15,7 @@ public struct SearchLimits
     public int MovesToGo;   // go movestogo <n>
     public bool Infinite;   // go infinite (also a bare "go")
     public bool HasClock;   // wtime or btime was given (then 0 or less means: no time left, not "not given")
+    public long Nodes;      // go nodes <n> (soft: no new iteration after n nodes; hard stop at NodeHardFactor * n)
 }
 
 // Iterative deepening + alpha-beta (negamax) + quiescence.
@@ -115,6 +116,26 @@ public sealed class Searcher
     // Set by the UCI option between searches
     public int MoveOverhead { get; set; } = DefaultMoveOverhead;
 
+    // Node limit ("go nodes", datagen): an iteration that started before the soft limit may run
+    // up to NodeHardFactor times the limit
+    private const int NodeHardFactor = 4;
+    private long hardNodeLimit = long.MaxValue;
+
+    // Score of the last finished iteration, from the side to move's point of view (datagen)
+    public int LastScore { get; private set; }
+
+    // Contempt (datagen): a draw by repetition or the fifty-move rule is worth -Contempt for the side
+    // that searches (the root's side to move) and +Contempt for its opponent, so the searching side
+    // avoids draws. 0 in normal play.
+    public int Contempt { get; set; }
+
+    // Even plies: the root's side to move; odd plies: its opponent
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int DrawScore(int ply)
+    {
+        return (ply & 1) == 0 ? -Contempt : Contempt;
+    }
+
     public Searcher(Action<string> output, TTable ttable)
     {
         this.output = output;
@@ -151,6 +172,8 @@ public sealed class Searcher
         Item(-1).StaticEval = NoStaticEval;
         Item(-2).StaticEval = NoStaticEval;
         SetTimeLimits(pos.SideToMove, in limits);
+        hardNodeLimit = limits.Nodes > 0 ? limits.Nodes * NodeHardFactor : long.MaxValue;
+        LastScore = 0;
 
         // Fallback if even depth 1 is stopped: any legal move
         Move bestMove = FirstLegalMove(ref pos);
@@ -190,7 +213,13 @@ public sealed class Searcher
 
             bestMove = rootPv[0];
             previousPv = rootPv;
+            LastScore = score;
             PrintInfo(depth, score);
+
+            if (limits.Nodes > 0 && nodes >= limits.Nodes)
+            {
+                break;   // node limit reached
+            }
 
             if (clock.ElapsedMilliseconds >= AdjustedSoftLimit(stableIterations, scoreDrop))
             {
@@ -280,7 +309,7 @@ public sealed class Searcher
         repetitions.Set(ply, pos.HashKey);
         if (ply > 0 && repetitions.IsRepetition(ply, pos.FiftyMoveCnt))
         {
-            return 0;
+            return DrawScore(ply);
         }
 
         bool inCheck = pos.InCheck(pos.SideToMove);
@@ -301,7 +330,7 @@ public sealed class Searcher
 
         if (ply > 0 && pos.FiftyMoveCnt >= 100)
         {
-            return 0;   // fifty-move rule (100 half moves)
+            return DrawScore(ply);   // fifty-move rule (100 half moves)
         }
 
         if (ply >= MaxPly - 1)
@@ -840,6 +869,11 @@ public sealed class Searcher
     {
         nodes++;
         if ((nodes & TimeCheckMask) == 0 && clock.ElapsedMilliseconds >= hardLimitMs)
+        {
+            stop = true;
+        }
+
+        if (nodes >= hardNodeLimit)
         {
             stop = true;
         }

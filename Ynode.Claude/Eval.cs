@@ -27,9 +27,25 @@ public static class Eval
         BuildTables();
     }
 
+    // Datagen generation 0: material only (the piece values, nothing about where the pieces stand).
+    // Set once at the start of a datagen process; normal play leaves it false.
+    public static bool MaterialOnly;
+
+    // Datagen: a small pseudo-random amount (±NoiseRange cp) per position, from its hash key and
+    // NoiseSeed (new for every game). It carries no chess knowledge: it only breaks the ties between
+    // moves that material alone cannot tell apart, so the games do not shuffle into repetitions.
+    // The same position always gets the same amount within a game, so the search stays consistent.
+    public static ulong NoiseSeed;
+    private const int NoiseRange = 20;
+
     public static int Evaluate(in Pos pos)
     {
-        int white = 0;       // score for white (material + tables, without the king)
+        if (MaterialOnly)
+        {
+            return Material(in pos) + Noise(pos.HashKey);
+        }
+
+        int white = 0;      // score for white (material + tables, without the king)
         int kingMiddle = 0;  // king table terms, white minus black
         int kingEnd = 0;
         int phase = 0;
@@ -130,6 +146,26 @@ public static class Eval
     }
 
     // Debug: one table as an 8x8 grid, rank 8 on top
+    // -NoiseRange .. +NoiseRange, spread evenly (golden-ratio multiplier mixes the bits of the key)
+    private static int Noise(ulong key)
+    {
+        ulong mixed = (key ^ NoiseSeed) * 0x9E3779B97F4A7C15UL;
+        return (int)((mixed >> 32) % (2 * NoiseRange + 1)) - NoiseRange;
+    }
+
+    // Material balance from the side to move's point of view
+    private static int Material(in Pos pos)
+    {
+        int white = 0;
+        for (int piece = Piece.Pawn; piece < Piece.King; piece++)
+        {
+            int count = BitOps.PopCount(pos.Pieces(Color.White, piece)) - BitOps.PopCount(pos.Pieces(Color.Black, piece));
+            white += count * PieceValue[piece];
+        }
+
+        return pos.SideToMove == Color.White ? white : -white;
+    }
+
     public static string TableToString(int piece, bool endgame = false)
     {
         var text = new System.Text.StringBuilder();
