@@ -75,6 +75,8 @@ public static class Square
     public const int H8 = 63;
     public const int None = -1;
     public const int Count = 64;
+    public const int FileCount = 8;   // a..h
+    public const int RankCount = 8;   // 1..8
 
     // Index == square
     private static readonly string[] Names =
@@ -101,7 +103,7 @@ public static class Square
 
     public static int Make(int file, int rank)
     {
-        return rank * 8 + file;
+        return rank * FileCount + file;
     }
 
     public static string ToName(int square)

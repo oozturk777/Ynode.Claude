@@ -7,9 +7,11 @@ namespace Ynode.Claude;
 // the slider move tables are flattened: one array per piece type plus a start offset per square.
 public static class Attacks
 {
+    private const int BoardBits = 64;   // bits in a BitBoard (magic index = product >> (BoardBits - index length))
+
     // --- Leapers ---
 
-    private static readonly BitBoard[] KnightAttacksFrom = new BitBoard[64]
+    private static readonly BitBoard[] KnightAttacksFrom = new BitBoard[Square.Count]
     {
         0x0000000000020400UL, 0x0000000000050800UL, 0x00000000000A1100UL, 0x0000000000142200UL,
         0x0000000000284400UL, 0x0000000000508800UL, 0x0000000000A01000UL, 0x0000000000402000UL,
@@ -29,7 +31,7 @@ public static class Attacks
         0x0044280000000000UL, 0x0088500000000000UL, 0x0010A00000000000UL, 0x0020400000000000UL
     };
 
-    private static readonly BitBoard[] KingAttacksFrom = new BitBoard[64]
+    private static readonly BitBoard[] KingAttacksFrom = new BitBoard[Square.Count]
     {
         0x0000000000000302UL, 0x0000000000000705UL, 0x0000000000000E0AUL, 0x0000000000001C14UL,
         0x0000000000003828UL, 0x0000000000007050UL, 0x000000000000E0A0UL, 0x000000000000C040UL,
@@ -49,9 +51,9 @@ public static class Attacks
         0x2838000000000000UL, 0x5070000000000000UL, 0xA0E0000000000000UL, 0x40C0000000000000UL
     };
 
-    // [color * 64 + square]: squares a pawn of 'color' on 'square' attacks.
-    // First 64 values: white pawns, next 64: black pawns.
-    private static readonly BitBoard[] PawnAttacksFrom = new BitBoard[2 * 64]
+    // [color * Square.Count + square]: squares a pawn of 'color' on 'square' attacks.
+    // First Square.Count values: white pawns, then black pawns.
+    private static readonly BitBoard[] PawnAttacksFrom = new BitBoard[Color.Count * Square.Count]
     {
         // White
         0x0000000000000200UL, 0x0000000000000500UL, 0x0000000000000A00UL, 0x0000000000001400UL,
@@ -93,7 +95,7 @@ public static class Attacks
     // --- Sliders: magic bitboards ---
 
     // Relevant occupancy mask per square (edge squares of each ray excluded)
-    private static readonly BitBoard[] MagicRookIndex = new BitBoard[64]
+    private static readonly BitBoard[] MagicRookIndex = new BitBoard[Square.Count]
     {
         0x000101010101017EUL, 0x000202020202027CUL, 0x000404040404047AUL, 0x0008080808080876UL,
         0x001010101010106EUL, 0x002020202020205EUL, 0x004040404040403EUL, 0x008080808080807EUL,
@@ -113,7 +115,7 @@ public static class Attacks
         0x6E10101010101000UL, 0x5E20202020202000UL, 0x3E40404040404000UL, 0x7E80808080808000UL
     };
 
-    private static readonly BitBoard[] MagicBishopIndex = new BitBoard[64]
+    private static readonly BitBoard[] MagicBishopIndex = new BitBoard[Square.Count]
     {
         0x0040201008040200UL, 0x0000402010080400UL, 0x0000004020100A00UL, 0x0000000040221400UL,
         0x0000000002442800UL, 0x0000000204085000UL, 0x0000020408102000UL, 0x0002040810204000UL,
@@ -134,7 +136,7 @@ public static class Attacks
     };
 
     // Number of bits in MagicRookIndex / MagicBishopIndex for each square
-    private static readonly int[] MagicRookIndexLength = new int[64]
+    private static readonly int[] MagicRookIndexLength = new int[Square.Count]
     {
         12, 11, 11, 11, 11, 11, 11, 12,
         11, 10, 10, 10, 10, 10, 10, 11,
@@ -146,7 +148,7 @@ public static class Attacks
         12, 11, 11, 11, 11, 11, 11, 12
     };
 
-    private static readonly int[] MagicBishopIndexLength = new int[64]
+    private static readonly int[] MagicBishopIndexLength = new int[Square.Count]
     {
         6, 5, 5, 5, 5, 5, 5, 6,
         5, 5, 5, 5, 5, 5, 5, 5,
@@ -158,7 +160,7 @@ public static class Attacks
         6, 5, 5, 5, 5, 5, 5, 6
     };
 
-    private static readonly ulong[] MagicRookMultiplier = new ulong[64]
+    private static readonly ulong[] MagicRookMultiplier = new ulong[Square.Count]
     {
         0x308000201C400180UL, 0x0840002008100040UL, 0x0080082000801002UL, 0x00800C8048001002UL,
         0x0200041021081200UL, 0x1300122100040088UL, 0x410000820015000CUL, 0xA100002200805100UL,
@@ -178,7 +180,7 @@ public static class Attacks
         0x0389005210040801UL, 0x081A008810010462UL, 0x8808809008010204UL, 0x0011464408802B02UL
     };
 
-    private static readonly ulong[] MagicBishopMultiplier = new ulong[64]
+    private static readonly ulong[] MagicBishopMultiplier = new ulong[Square.Count]
     {
         0x0010040881820202UL, 0x8010060801002810UL, 0xA608082040882045UL, 0x0084040080000190UL,
         0xC842021014000041UL, 0x2049012010000044UL, 0x0242090402410000UL, 0x0800124202202000UL,
@@ -215,8 +217,8 @@ public static class Attacks
     // Flattened move tables (were ulong[64][]); square sq's part starts at Magic*Offset[sq]
     private static readonly BitBoard[] MagicRookMoves = new BitBoard[RookTableSize];
     private static readonly BitBoard[] MagicBishopMoves = new BitBoard[BishopTableSize];
-    private static readonly int[] MagicRookOffset = new int[64];
-    private static readonly int[] MagicBishopOffset = new int[64];
+    private static readonly int[] MagicRookOffset = new int[Square.Count];
+    private static readonly int[] MagicBishopOffset = new int[Square.Count];
 
     private static readonly int[] RookFileSteps = { 1, -1, 0, 0 };
     private static readonly int[] RookRankSteps = { 0, 0, 1, -1 };
@@ -249,14 +251,14 @@ public static class Attacks
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static BitBoard Pawn(int color, int square)
     {
-        return PawnAttacksFrom[color * 64 + square];
+        return PawnAttacksFrom[color * Square.Count + square];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static BitBoard Rook(int square, BitBoard occupied)
     {
         int index = (int)(((occupied & MagicRookIndex[square]) * MagicRookMultiplier[square])
-                          >> (64 - MagicRookIndexLength[square]));
+                          >> (BoardBits - MagicRookIndexLength[square]));
         return MagicRookMoves[MagicRookOffset[square] + index];
     }
 
@@ -264,7 +266,7 @@ public static class Attacks
     public static BitBoard Bishop(int square, BitBoard occupied)
     {
         int index = (int)(((occupied & MagicBishopIndex[square]) * MagicBishopMultiplier[square])
-                          >> (64 - MagicBishopIndexLength[square]));
+                          >> (BoardBits - MagicBishopIndexLength[square]));
         return MagicBishopMoves[MagicBishopOffset[square] + index];
     }
 
@@ -319,7 +321,7 @@ public static class Attacks
         {
             offsets[square] = offset;
             BitBoard mask = masks[square];
-            int shift = 64 - indexLengths[square];
+            int shift = BoardBits - indexLengths[square];
 
             // Visit every subset of 'mask' ("carry-rippler"): starts at 0, ends when it wraps back to 0
             BitBoard occupied = 0;

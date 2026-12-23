@@ -11,9 +11,9 @@ public static class Zobrist
     // SplitMix64 step: 2^64 / golden ratio. Part of the algorithm, do not change.
     private const ulong GoldenGamma = 0x9E3779B97F4A7C15;
 
-    private static readonly ulong[] pieceKeys = new ulong[2 * 6 * 64];   // [color][piece][square]
-    private static readonly ulong[] castlingKeys = new ulong[16];        // one per CastlingRights value 0..15
-    private static readonly ulong[] enPassantKeys = new ulong[8];        // one per file a..h
+    private static readonly ulong[] pieceKeys = new ulong[Color.Count * Piece.Count * Square.Count];   // [color][piece][square]
+    private static readonly ulong[] castlingKeys = new ulong[Castling.Count];   // one per castling rights value 0..15
+    private static readonly ulong[] enPassantKeys = new ulong[Square.FileCount];   // one per file a..h
 
     // XORed in when Black is to move
     public static readonly ulong SideKey;
@@ -67,7 +67,7 @@ public static class Zobrist
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong PieceKey(int color, int piece, int square)
     {
-        return pieceKeys[(color * 6 + piece) * 64 + square];
+        return pieceKeys[(color * Piece.Count + piece) * Square.Count + square];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

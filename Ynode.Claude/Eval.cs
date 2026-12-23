@@ -17,10 +17,10 @@ public static class Eval
     private static readonly int[] phaseWeight = { 0, 1, 1, 2, 4, 0 };
     private const int MaxPhase = 4 * 1 + 4 * 1 + 4 * 2 + 2 * 4;
 
-    // [piece * 64 + square], from white's point of view (black uses square ^ 56).
+    // [piece * Square.Count + square], from white's point of view (black uses square ^ 56).
     // The king entry is its middlegame table; kingEndgame is blended in as pieces come off.
-    private static readonly int[] pieceSquare = new int[6 * 64];
-    private static readonly int[] kingEndgame = new int[64];
+    private static readonly int[] pieceSquare = new int[Piece.Count * Square.Count];
+    private static readonly int[] kingEndgame = new int[Square.Count];
 
     static Eval()
     {
@@ -44,7 +44,7 @@ public static class Eval
                 BitBoard pieces = pos.Pieces(color, piece);
                 phase += BitOps.PopCount(pieces) * phaseWeight[piece];
 
-                int tableBase = piece * 64;
+                int tableBase = piece * Square.Count;
                 while (pieces != 0)
                 {
                     int square = BitOps.PopLsb(ref pieces) ^ flip;
@@ -56,7 +56,7 @@ public static class Eval
             if (king != 0)
             {
                 int square = BitOps.Lsb(king) ^ flip;
-                kingMiddle += sign * pieceSquare[Piece.King * 64 + square];
+                kingMiddle += sign * pieceSquare[Piece.King * Square.Count + square];
                 kingEnd += sign * kingEndgame[square];
             }
         }
@@ -75,7 +75,7 @@ public static class Eval
         // Pawn: bonus by rank (index = rank 1..8); never on ranks 1 and 8
         int[] pawnRankBonus = { 0, 0, 5, 10, 20, 35, 60, 0 };
 
-        for (int square = 0; square < 64; square++)
+        for (int square = 0; square < Square.Count; square++)
         {
             int file = square & 7;
             int rank = square >> 3;           // 0 = rank 1
@@ -110,12 +110,12 @@ public static class Eval
             // King, endgame: walk to the center
             int kingEnd = 15 - 10 * d;
 
-            pieceSquare[Piece.Pawn * 64 + square] = pawn;
-            pieceSquare[Piece.Knight * 64 + square] = knight;
-            pieceSquare[Piece.Bishop * 64 + square] = bishop;
-            pieceSquare[Piece.Rook * 64 + square] = rook;
-            pieceSquare[Piece.Queen * 64 + square] = queen;
-            pieceSquare[Piece.King * 64 + square] = kingMiddle;
+            pieceSquare[Piece.Pawn * Square.Count + square] = pawn;
+            pieceSquare[Piece.Knight * Square.Count + square] = knight;
+            pieceSquare[Piece.Bishop * Square.Count + square] = bishop;
+            pieceSquare[Piece.Rook * Square.Count + square] = rook;
+            pieceSquare[Piece.Queen * Square.Count + square] = queen;
+            pieceSquare[Piece.King * Square.Count + square] = kingMiddle;
             kingEndgame[square] = kingEnd;
         }
     }
@@ -138,7 +138,7 @@ public static class Eval
             for (int file = 0; file < 8; file++)
             {
                 int square = rank * 8 + file;
-                int value = endgame ? kingEndgame[square] : pieceSquare[piece * 64 + square];
+                int value = endgame ? kingEndgame[square] : pieceSquare[piece * Square.Count + square];
                 text.Append($"{value,5}");
             }
             text.AppendLine();

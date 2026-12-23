@@ -8,14 +8,17 @@ public sealed class QuietHistory
     // All values are halved when one reaches this (old knowledge must not outweigh new)
     private const int Max = 1 << 20;
 
-    private readonly int[] table = new int[2 * 64 * 64];
+    // One value per from-to pair of one color
+    private const int SquarePairs = Square.Count * Square.Count;
 
-    // The values of one color for MovePicker, index from * 64 + to
-    public ReadOnlySpan<int> ForColor(int color) => table.AsSpan(color * 64 * 64, 64 * 64);
+    private readonly int[] table = new int[Color.Count * Square.Count * Square.Count];
+
+    // The values of one color for MovePicker, index from * Square.Count + to
+    public ReadOnlySpan<int> ForColor(int color) => table.AsSpan(color * SquarePairs, SquarePairs);
 
     public void Add(int color, Move move, int bonus)
     {
-        ref int entry = ref table[color * 64 * 64 + move.From * 64 + move.To];
+        ref int entry = ref table[color * SquarePairs + move.From * Square.Count + move.To];
         entry += bonus;
         if (entry >= Max)
         {

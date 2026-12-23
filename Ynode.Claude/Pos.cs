@@ -531,7 +531,7 @@ public struct Pos
 
         if (boardStr.Length != Square.Count)
         {
-            throw new ArgumentException($"Invalid FEN board: {boardStr.Length} squares (should be 64)");
+            throw new ArgumentException($"Invalid FEN board: {boardStr.Length} squares (should be {Square.Count})");
         }
 
         // FEN lists squares from a8 to h1; i ^ 56 flips the rank to our a1 = 0 layout

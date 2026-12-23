@@ -28,6 +28,9 @@ public ref struct MovePicker
     private const int StageBadNoisy = 8;
     private const int StageDone = 9;
 
+    // Captures score at most (Piece.Queen + 1) * 8 = 40: a queen promotion goes above all of them
+    private const int QueenPromotionBonus = 64;
+
     // One list for all generated moves: the noisy moves first, the quiet moves appended after them.
     // The bad noisy moves are moved to the front (over moves already given), their SEE in 'scores'.
     private MoveList moves;
@@ -45,7 +48,7 @@ public ref struct MovePicker
     private readonly Move pvMove;
     private readonly Move killer1;
     private readonly Move killer2;
-    private readonly ReadOnlySpan<int> history;   // side to move's history, index from * 64 + to
+    private readonly ReadOnlySpan<int> history;   // side to move's history, index from * Square.Count + to
     private readonly bool noisyOnly;              // quiescence when not in check
 
     // Quiescence: no PV move, no killers, no history
@@ -237,7 +240,7 @@ public ref struct MovePicker
 
             if (move.PromotionPiece == Piece.Queen)
             {
-                score += 64;
+                score += QueenPromotionBonus;
             }
 
             scores[i] = score;
@@ -251,7 +254,7 @@ public ref struct MovePicker
         for (int i = start; i < moves.Count; i++)
         {
             Move move = moves[i];
-            scores[i] = hasHistory ? history[move.From * 64 + move.To] : 0;
+            scores[i] = hasHistory ? history[move.From * Square.Count + move.To] : 0;
         }
     }
 

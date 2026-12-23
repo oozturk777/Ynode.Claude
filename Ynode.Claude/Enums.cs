@@ -7,6 +7,8 @@ public static class Color
     public const int White = 0;
     public const int Black = 1;
     public const int None = 2;
+
+    public const int Count = 2;   // White, Black
 }
 
 public static class Piece
@@ -18,6 +20,8 @@ public static class Piece
     public const int Queen = 4;
     public const int King = 5;
     public const int None = 6;
+
+    public const int Count = 6;   // Pawn .. King
 
     // Index in these strings == piece value
     private const string WhiteFenChars = "PNBRQK";
@@ -58,4 +62,6 @@ public static class Castling
     public const int BlackShortCastle = 4;
     public const int BlackLongCastle = 8;
     public const int All = 15;
+
+    public const int Count = All + 1;   // every combination of the four flags: 0..15
 }

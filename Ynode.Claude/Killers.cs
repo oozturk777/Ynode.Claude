@@ -5,16 +5,18 @@ namespace Ynode.Claude;
 // Part of History; one instance per Searcher.
 public sealed class Killers
 {
-    private readonly Move[] moves = new Move[Searcher.MaxPly * 2];
+    private const int PerPly = 2;   // first and second killer
 
-    public Move First(int ply) => moves[ply * 2];
-    public Move Second(int ply) => moves[ply * 2 + 1];
+    private readonly Move[] moves = new Move[Searcher.MaxPly * PerPly];
+
+    public Move First(int ply) => moves[ply * PerPly];
+    public Move Second(int ply) => moves[ply * PerPly + 1];
 
     // A quiet move caused a beta cutoff: it becomes the first killer of this ply,
     // the old first one moves to the second slot
     public void Add(int ply, Move move)
     {
-        int k = ply * 2;
+        int k = ply * PerPly;
         if (moves[k] != move)
         {
             moves[k + 1] = moves[k];
@@ -25,8 +27,8 @@ public sealed class Killers
     // Forget both killers of one ply
     public void Clear(int ply)
     {
-        moves[ply * 2] = Move.None;
-        moves[ply * 2 + 1] = Move.None;
+        moves[ply * PerPly] = Move.None;
+        moves[ply * PerPly + 1] = Move.None;
     }
 
     public void ClearAll()
