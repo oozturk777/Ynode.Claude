@@ -49,8 +49,8 @@ public sealed class History
     // they did not cut, so they get a penalty.
     // 'previous1': the opponent's move into this node, 'previous2': our move before it
     // (Move.None after a null move or before the root).
-    public void UpdateQuietCutoff(Move move, int color, int depth, int ply, ref MoveList quietsTried,
-                                  ref MoveList capturesTried, Move previous1, Move previous2)
+    public void UpdateQuiet(Move move, int color, int depth, int ply, ref MoveList quietsTried,
+                            ref MoveList capturesTried, Move previous1, Move previous2)
     {
         int them = color ^ 1;
 
@@ -75,7 +75,7 @@ public sealed class History
     }
 
     // A capture of 'color' caused a beta cutoff: bonus for it, penalty for the captures searched before it
-    public void UpdateCaptureCutoff(Move move, int color, int depth, ref MoveList capturesTried)
+    public void UpdateCapture(Move move, int color, int depth, ref MoveList capturesTried)
     {
         int amount = Bonus(depth);
         Capture.AddBonus(color, move, amount);

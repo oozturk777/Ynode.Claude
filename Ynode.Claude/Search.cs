@@ -555,13 +555,13 @@ public sealed class Searcher
                     {
                         if (quiet)
                         {
-                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, ref capturesTried,
-                                                      previous1, previous2);
+                            history.UpdateQuiet(move, us, depth, ply, ref quietsTried, ref capturesTried,
+                                                previous1, previous2);
                         }
                         else
                         if (move.IsCapture)
                         {
-                            history.UpdateCaptureCutoff(move, us, depth, ref capturesTried);
+                            history.UpdateCapture(move, us, depth, ref capturesTried);
                         }
 
                         break;   // beta cutoff: the opponent will avoid this line
