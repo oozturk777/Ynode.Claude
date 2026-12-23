@@ -444,7 +444,7 @@ public sealed class Searcher
             int score;
 
             // Late move reductions: a late quiet move that does not give check and is not a killer or counter move.
-            // One ply more when not improving.
+            // One ply more when not improving; less for a good history score, more for a bad one.
             int reduction = 0;
             if (depth >= LMR.MinDepth
                 && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
@@ -452,8 +452,10 @@ public sealed class Searcher
                 && quiet && !givesCheck
                 && move != killer1 && move != killer2 && move != counterMove)
             {
-                reduction = LMR.Reduction(depth, legalMoves, pvNode) + (improving ? 0 : 1);
-                reduction = Math.Min(reduction, newDepth - 1);   // at least depth 1 left
+                int historyScore = history.QuietScore(us, move, previous1, previous2);
+                reduction = LMR.Reduction(depth, legalMoves, pvNode) + (improving ? 0 : 1)
+                            - LMR.HistoryAdjustment(historyScore);
+                reduction = Math.Clamp(reduction, 0, newDepth - 1);   // never an extension, at least depth 1 left
             }
 
             // Principal variation search: the first move gets the full window. Every later move is

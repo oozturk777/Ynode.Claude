@@ -27,6 +27,17 @@ public static class LMR
         return Math.Max(r, 0);
     }
 
+    // History: a quiet move that often cut before is reduced less, one that rarely did is reduced more.
+    // The quiet move score is the sum of three tables (from-to + two continuation histories), each
+    // within ±QuietHistory.Max; one ply per half of one table's range. A move with no history (score
+    // about 0) keeps the table reduction. The caller keeps the result between 0 and depth - 2.
+    private const int HistoryDivisor = QuietHistory.Max / 2;
+
+    public static int HistoryAdjustment(int historyScore)
+    {
+        return historyScore / HistoryDivisor;
+    }
+
     // 0.75 + ln(depth) * ln(moveNumber) / 2.25 (rounded down)
     private static int[] BuildTable()
     {
