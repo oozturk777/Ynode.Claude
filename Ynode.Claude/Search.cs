@@ -463,6 +463,14 @@ public sealed class Searcher
                             + (ttCapture ? 1 : 0);
                 reduction = Math.Clamp(reduction, 0, newDepth - 1);   // never an extension, at least depth 1 left
             }
+            else if (depth >= LMR.MinDepth
+                     && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
+                     && !inCheck
+                     && picker.IsBadNoisy && !givesCheck)
+            {
+                // A late capture or promotion that loses material
+                reduction = Math.Min(LMR.BadNoisyReduction(depth, legalMoves, pvNode), newDepth - 1);
+            }
 
             // Principal variation search: the first move gets the full window. Every later move is
             // expected to be worse, so it only has to prove "not better than alpha" with a zero window

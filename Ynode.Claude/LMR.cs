@@ -27,6 +27,13 @@ public static class LMR
         return Math.Max(r, 0);
     }
 
+    // A capture or promotion that loses material (SEE < 0): half the table value, at least one ply.
+    // Less than for a quiet move: SEE only sees the exchange on one square, not the lines it opens.
+    public static int BadNoisyReduction(int depth, int moveNumber, bool pvNode)
+    {
+        return Math.Max(Reduction(depth, moveNumber, pvNode) / 2, 1);
+    }
+
     // History: a quiet move that often cut before is reduced less, one that rarely did is reduced more.
     // The quiet move score is the sum of three tables (from-to + two continuation histories), each
     // within ±QuietHistory.Max; one ply per half of one table's range. A move with no history (score
