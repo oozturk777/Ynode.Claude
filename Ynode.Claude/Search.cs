@@ -77,9 +77,12 @@ public sealed class Searcher
     // What happened on the current search path, one item per ply
     private struct SearchStackItem
     {
-        public Move Move;    // the move played from this ply (Move.None: null move, or not played yet);
-                             // it holds the moving piece, the color follows from the ply
+        public Move Move;      // the move played from this ply (Move.None: null move, or not played yet);
+                               // it holds the moving piece, the color follows from the ply
+        public int StaticEval; // static evaluation of this ply's position (NoStaticEval: in check, or before the root)
     }
+
+    private const int NoStaticEval = -Infinity;
 
     // Items before the root (ply -1, -2) exist so that every node can look back two plies.
     // Always accessed by ref (Item(ply)): a copy would lose what is written to it.
@@ -124,6 +127,8 @@ public sealed class Searcher
         repetitions.SetGame(gameKeys);
         history.NewSearch();
         Array.Clear(searchStack);
+        Item(-1).StaticEval = NoStaticEval;
+        Item(-2).StaticEval = NoStaticEval;
         SetTimeLimits(pos.SideToMove, in limits);
 
         // Fallback if even depth 1 is stopped: any legal move
@@ -298,15 +303,21 @@ public sealed class Searcher
         bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
 
         // Static evaluation, for the pruning decisions below (not used in check: there is no "stand still")
-        int staticEval = inCheck ? -Infinity : Eval.Evaluate(in pos);
+        int staticEval = inCheck ? NoStaticEval : Eval.Evaluate(in pos);
+        Item(ply).StaticEval = staticEval;
+
+        // Improving: our static evaluation is better than at our previous turn (two plies back).
+        // Then a cutoff is more likely and the moves here more promising: prune less, reduce less.
+        // If there is nothing to compare with (in check then, or before the root), it counts as improving.
+        bool improving = !inCheck && staticEval > Item(ply - 2).StaticEval;
 
         // Reverse futility pruning: shallow, not on the PV, and even after giving away
         // a margin per ply of depth left we are still above beta: the opponent will avoid
-        // this position anyway, so return without searching.
+        // this position anyway, so return without searching. One ply less margin when improving.
         // Not around mate scores (the margin means nothing there).
         if (!pvNode && ply > 0 && !inCheck && depth <= RfpMaxDepth
             && Math.Abs(beta) < MateBound
-            && staticEval - RfpMargin * depth >= beta)
+            && staticEval - RfpMargin * (depth - (improving ? 1 : 0)) >= beta)
         {
             return staticEval;
         }
@@ -366,9 +377,9 @@ public sealed class Searcher
                       && staticEval + FutilityBase + FutilityMargin * depth <= alpha;
 
         // Late move pruning: the move order is good enough that a late quiet move in a shallow
-        // node is very unlikely to be the best one
+        // node is very unlikely to be the best one. Half as many when not improving.
         bool lmpNode = !pvNode && !inCheck && depth <= LmpMaxDepth;
-        int lmpLimit = LmpBase + depth * depth;
+        int lmpLimit = improving ? LmpBase + depth * depth : (LmpBase + depth * depth) / 2;
         int quietMoves = 0;
 
         // Quiet moves searched without a cutoff: they get a history penalty if a later quiet move cuts
@@ -432,7 +443,8 @@ public sealed class Searcher
             int newDepth = depth - 1;
             int score;
 
-            // Late move reductions: a late quiet move that does not give check and is not a killer or counter move
+            // Late move reductions: a late quiet move that does not give check and is not a killer or counter move.
+            // One ply more when not improving.
             int reduction = 0;
             if (depth >= LMR.MinDepth
                 && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
@@ -440,7 +452,8 @@ public sealed class Searcher
                 && quiet && !givesCheck
                 && move != killer1 && move != killer2 && move != counterMove)
             {
-                reduction = Math.Min(LMR.Reduction(depth, legalMoves, pvNode), newDepth - 1);   // at least depth 1 left
+                reduction = LMR.Reduction(depth, legalMoves, pvNode) + (improving ? 0 : 1);
+                reduction = Math.Min(reduction, newDepth - 1);   // at least depth 1 left
             }
 
             // Principal variation search: the first move gets the full window. Every later move is
