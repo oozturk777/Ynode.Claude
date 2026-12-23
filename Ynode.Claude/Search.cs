@@ -51,6 +51,9 @@ public sealed class Searcher
     private const int SeeQuietMargin = 100;         // quiet moves: skipped if SEE < -SeeQuietMargin * depth
     private const int SeeNoisyMargin = 20;          // captures: skipped if SEE < -SeeNoisyMargin * depth * depth
 
+    // Quiescence results are stored in the TT with this depth: below every main search result
+    private const int QuiescenceDepth = 0;
+
     // Aspiration windows: from this depth each iteration starts with a narrow window around the last score
     private const int AspirationMinDepth = 4;
     private const int AspirationWindow = 25;        // half width in centipawns; doubled after each fail
@@ -530,6 +533,21 @@ public sealed class Searcher
             return Eval.Evaluate(in pos);
         }
 
+        // Transposition table: any stored result of this position is deep enough here
+        // (quiescence results are stored with depth 0, main search results deeper)
+        bool ttHit = ttable.Probe(pos.HashKey, out TTData tt);
+        if (ttHit)
+        {
+            int ttScore = ScoreFromTT(tt.Score, ply);
+            if (tt.Bound == Bound.Exact
+                || (tt.Bound == Bound.Lower && ttScore >= beta)
+                || (tt.Bound == Bound.Upper && ttScore <= alpha))
+            {
+                return ttScore;
+            }
+        }
+
+        int originalAlpha = alpha;
         bool inCheck = pos.InCheck(pos.SideToMove);
         int bestScore;
 
@@ -543,6 +561,7 @@ public sealed class Searcher
             int standPat = Eval.Evaluate(in pos);
             if (standPat >= beta)
             {
+                ttable.Store(pos.HashKey, 0, ScoreToTT(standPat, ply), QuiescenceDepth, Bound.Lower);
                 return standPat;
             }
 
@@ -554,8 +573,11 @@ public sealed class Searcher
             bestScore = standPat;
         }
 
-        // In check: all moves (a check must be answered); otherwise noisy moves only
-        var picker = new MovePicker(Move.None, history, noisyOnly: !inCheck);
+        // In check: all moves (a check must be answered); otherwise noisy moves only.
+        // The TT move first (the picker gives it only if allowed: noisy, unless in check).
+        Move ttMove = ttHit && tt.MoveKey != 0 ? MoveGen.MoveFromKey(in pos, tt.MoveKey) : Move.None;
+        var picker = new MovePicker(ttMove, history, noisyOnly: !inCheck);
+        Move bestMove = Move.None;
         int legalMoves = 0;
         var childPv = new PvPath();
         Move move;
@@ -590,6 +612,7 @@ public sealed class Searcher
                 if (score > alpha)
                 {
                     alpha = score;
+                    bestMove = move;
                     SetPv(ref pv, move, in childPv);
                     if (score >= beta)
                     {
@@ -601,8 +624,15 @@ public sealed class Searcher
 
         if (inCheck && legalMoves == 0)
         {
-            return -Mate + ply;   // checkmate
+            bestScore = -Mate + ply;   // checkmate
         }
+
+        // fail high: lower bound; above the original alpha (a move or stand pat): exact; else upper bound
+        int bound = bestScore >= beta ? Bound.Lower
+                  : bestScore > originalAlpha ? Bound.Exact
+                  : Bound.Upper;
+        int bestMoveKey = bestMove != Move.None ? bestMove.Key : 0;
+        ttable.Store(pos.HashKey, bestMoveKey, ScoreToTT(bestScore, ply), QuiescenceDepth, bound);
 
         return bestScore;
     }

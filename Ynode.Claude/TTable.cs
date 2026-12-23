@@ -121,12 +121,20 @@ public sealed unsafe class TTable : IDisposable
     }
 
     // Replacement: always, except that a deeper entry of the same position is kept
-    // (unless the new result is exact). A missing move keeps the old move of the same position.
+    // (unless the new result is exact), and a quiescence result (depth 0) never pushes out
+    // a result of the main search (depth >= 1) of any position.
+    // A missing move keeps the old move of the same position.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Store(ulong key, int moveKey, int score, int depth, int bound)
     {
         TTEntry* entry = entries + Index(key);
         ulong oldData = entry->Data;
+
+        if (depth == 0 && TTData.Unpack(oldData).Depth > 0)
+        {
+            return;
+        }
+
         bool samePosition = (entry->Check ^ oldData) == key;
 
         if (samePosition)
