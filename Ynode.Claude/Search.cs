@@ -484,6 +484,13 @@ public sealed class Searcher
 
         while ((move = picker.Next(in pos)) != Move.None)
         {
+            // Not in check: a capture that loses material (SEE < 0) cannot raise the score above
+            // stand pat. The picker gives these last, so all the remaining moves are bad too.
+            if (!inCheck && picker.IsBadNoisy)
+            {
+                break;
+            }
+
             if (!pos.MakeMove(move, out UndoInfo undo))
             {
                 continue;   // illegal
