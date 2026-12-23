@@ -5,11 +5,12 @@ namespace Ynode.Claude;
 // Staged move generation: moves are produced one at a time, best first, and generated only when needed.
 // Most nodes cut off after the first move or two, so the quiet moves are often never generated.
 //
-//   1. TT move        no generation, only a pseudo-legality check
-//   2. PV move        move of the previous iteration's PV at this ply, checked the same way
-//   3. noisy moves    captures and promotions, by MVV-LVA
-//   4. killer 1, 2    quiet moves that caused a cutoff at this ply in a sibling node, checked
-//   5. quiet moves    by history score (not in quiescence, unless in check)
+//   1. TT move         no generation, only a pseudo-legality check
+//   2. PV move         move of the previous iteration's PV at this ply, checked the same way
+//   3. good noisy      captures and promotions by MVV-LVA whose SEE is >= 0
+//   4. killer 1, 2     quiet moves that caused a cutoff at this ply in a sibling node, checked
+//   5. quiet moves     by history score (not in quiescence, unless in check)
+//   6. bad noisy       the noisy moves that lose material (SEE < 0), kept back from stage 3
 //
 // A move given by an earlier stage is skipped when it comes again in a later one.
 // Like the generator, the picker gives pseudo-legal moves: the caller still checks legality after MakeMove.
@@ -24,12 +25,21 @@ public ref struct MovePicker
     private const int StageKiller2 = 5;
     private const int StageGenerateQuiet = 6;
     private const int StageQuiet = 7;
-    private const int StageDone = 8;
+    private const int StageBadNoisy = 8;
+    private const int StageDone = 9;
 
+    // One list for all generated moves: the noisy moves first, the quiet moves appended after them.
+    // The bad noisy moves are moved to the front (over moves already given), their SEE in 'scores'.
     private MoveList moves;
     private InlineArray256<int> scores;
     private int index;
     private int stage;
+    private int badCount;
+
+    // About the move returned last
+    private int lastSee;
+    private bool seeKnown;
+    private bool isBadNoisy;
 
     private readonly Move ttMove;
     private readonly Move pvMove;
@@ -56,10 +66,23 @@ public ref struct MovePicker
         stage = StageTTMove;
     }
 
+    // True if the move returned last is a capture or promotion that loses material (SEE < 0)
+    public readonly bool IsBadNoisy => isBadNoisy;
+
+    // True if the SEE of the move returned last was computed here (noisy moves of stages 3 and 6,
+    // except captures of a piece worth at least the capturer, which are known to be >= 0);
+    // then LastSee holds it, and the search need not compute it again
+    public readonly bool SeeKnown => seeKnown;
+
+    public readonly int LastSee => lastSee;
+
     // The next move, or Move.None when there are no more.
     // 'pos' must be the same position on every call (moves made in between are taken back).
     public Move Next(in Pos pos)
     {
+        seeKnown = false;
+        isBadNoisy = false;
+
         while (true)
         {
             switch (stage)
@@ -92,13 +115,32 @@ public ref struct MovePicker
 
                 case StageNoisy:
                 {
-                    Move move = PickBest();
-                    if (move != Move.None)
+                    Move move;
+                    while ((move = PickBest()) != Move.None)
                     {
-                        return move;
+                        // Taking a piece worth at least the capturer can never lose material: no SEE needed
+                        if (move.IsCapture && !move.IsPromotion
+                            && SEE.PieceValue(move.CapturedPiece) >= SEE.PieceValue(move.MovingPiece))
+                        {
+                            return move;
+                        }
+
+                        int see = SEE.Evaluate(in pos, move);
+                        if (see >= 0)
+                        {
+                            lastSee = see;
+                            seeKnown = true;
+                            return move;
+                        }
+
+                        // Loses material: keep it for the end (its slot index - 1 is free to reuse)
+                        moves.Swap(badCount, index - 1);
+                        scores[badCount] = see;
+                        badCount++;
                     }
 
-                    stage = noisyOnly ? StageDone : StageKiller1;
+                    stage = noisyOnly ? StageBadNoisy : StageKiller1;
+                    index = 0;
                     break;
                 }
 
@@ -121,12 +163,15 @@ public ref struct MovePicker
                     break;
 
                 case StageGenerateQuiet:
-                    moves.Clear();
+                {
+                    // Appended after the noisy moves: the bad noisy moves at the front stay
+                    int quietStart = moves.Count;
                     MoveGen.GenerateQuiet(in pos, ref moves);
-                    ScoreQuiet();
-                    index = 0;
+                    ScoreQuiet(quietStart);
+                    index = quietStart;
                     stage = StageQuiet;
                     break;
+                }
 
                 case StageQuiet:
                 {
@@ -136,9 +181,23 @@ public ref struct MovePicker
                         return move;
                     }
 
-                    stage = StageDone;
+                    stage = StageBadNoisy;
+                    index = 0;
                     break;
                 }
+
+                case StageBadNoisy:
+                    // Already in MVV-LVA order; TT and PV moves were skipped before they got here
+                    if (index < badCount)
+                    {
+                        lastSee = scores[index];
+                        seeKnown = true;
+                        isBadNoisy = true;
+                        return moves[index++];
+                    }
+
+                    stage = StageDone;
+                    break;
 
                 default:
                     return Move.None;
@@ -187,10 +246,10 @@ public ref struct MovePicker
     }
 
     // Quiet moves: how often (and how deep) the same from-to move caused a cutoff before
-    private void ScoreQuiet()
+    private void ScoreQuiet(int start)
     {
         bool hasHistory = !history.IsEmpty;
-        for (int i = 0; i < moves.Count; i++)
+        for (int i = start; i < moves.Count; i++)
         {
             Move move = moves[i];
             scores[i] = hasHistory ? history[move.From * 64 + move.To] : 0;
