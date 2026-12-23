@@ -348,6 +348,7 @@ public sealed class Searcher
 
         // The TT move is rebuilt from its key and checked: a wrong or foreign key gives Move.None
         Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
+        bool ttCapture = ttMove != Move.None && ttMove.IsCapture;
         Move killer1 = history.Killers.First(ply);
         Move killer2 = history.Killers.Second(ply);
 
@@ -443,18 +444,23 @@ public sealed class Searcher
             int newDepth = depth - 1;
             int score;
 
-            // Late move reductions: a late quiet move that does not give check and is not a killer or counter move.
-            // One ply more when not improving; less for a good history score, more for a bad one.
+            // Late move reductions: a late quiet move that does not give check.
+            // One ply more when not improving; less for a good history score, more for a bad one;
+            // one ply less for a killer or counter move (it cut elsewhere); one ply more when the
+            // TT move is a capture (the best move here is likely not a quiet one).
             int reduction = 0;
             if (depth >= LMR.MinDepth
                 && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
                 && !inCheck
-                && quiet && !givesCheck
-                && move != killer1 && move != killer2 && move != counterMove)
+                && quiet && !givesCheck)
             {
                 int historyScore = history.QuietScore(us, move, previous1, previous2);
-                reduction = LMR.Reduction(depth, legalMoves, pvNode) + (improving ? 0 : 1)
-                            - LMR.HistoryAdjustment(historyScore);
+                bool refutation = move == killer1 || move == killer2 || move == counterMove;
+                reduction = LMR.Reduction(depth, legalMoves, pvNode)
+                            + (improving ? 0 : 1)
+                            - LMR.HistoryAdjustment(historyScore)
+                            - (refutation ? 1 : 0)
+                            + (ttCapture ? 1 : 0);
                 reduction = Math.Clamp(reduction, 0, newDepth - 1);   // never an extension, at least depth 1 left
             }
 
