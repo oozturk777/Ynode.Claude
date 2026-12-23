@@ -52,20 +52,20 @@ public ref struct MovePicker
     private readonly Move killer2;
     private readonly Move counterMove;
     private readonly History history;              // quiet move scores
-    private readonly ContinuationKey cont1;        // the move one ply earlier (continuation history)
-    private readonly ContinuationKey cont2;        // the move two plies earlier
+    private readonly Move previous1;               // the move one ply earlier (continuation history)
+    private readonly Move previous2;               // the move two plies earlier
     private readonly bool noisyOnly;               // quiescence when not in check
 
     // Quiescence: no PV move, no killers, no counter move (quiet moves only come in check)
     public MovePicker(Move ttMove, History history, bool noisyOnly)
         : this(ttMove, Move.None, Move.None, Move.None, Move.None, history,
-               ContinuationKey.None, ContinuationKey.None, noisyOnly)
+               Move.None, Move.None, noisyOnly)
     {
     }
 
     // 'ttMove' must already be checked (MoveGen.MoveFromKey does that); PV move, killers and counter move are checked here.
     public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, Move counterMove,
-                      History history, ContinuationKey cont1, ContinuationKey cont2, bool noisyOnly)
+                      History history, Move previous1, Move previous2, bool noisyOnly)
     {
         this.ttMove = ttMove;
         this.pvMove = pvMove;
@@ -73,8 +73,8 @@ public ref struct MovePicker
         this.killer2 = killer2;
         this.counterMove = counterMove;
         this.history = history;
-        this.cont1 = cont1;
-        this.cont2 = cont2;
+        this.previous1 = previous1;
+        this.previous2 = previous2;
         this.noisyOnly = noisyOnly;
         stage = StageTTMove;
     }
@@ -272,7 +272,7 @@ public ref struct MovePicker
     {
         for (int i = start; i < moves.Count; i++)
         {
-            scores[i] = history.QuietScore(color, moves[i], cont1, cont2);
+            scores[i] = history.QuietScore(color, moves[i], previous1, previous2);
         }
     }
 

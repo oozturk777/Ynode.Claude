@@ -31,46 +31,40 @@ public sealed class History
         Quiet.Halve();
     }
 
-    // Ordering score of a quiet move: from-to history plus how well it answered
-    // the move one ply earlier (cont1) and two plies earlier (cont2)
-    public int QuietScore(int color, Move move, ContinuationKey cont1, ContinuationKey cont2)
+    // Ordering score of a quiet move of 'color': from-to history plus how well it answered
+    // the move one ply earlier (previous1, played by the opponent) and two plies earlier (previous2, our own)
+    public int QuietScore(int color, Move move, Move previous1, Move previous2)
     {
-        int piece = Piece.WithColor(color, move.MovingPiece);
+        int them = color ^ 1;
         return Quiet.GetScore(color, move)
-             + Continuation.GetScore(cont1, piece, move)
-             + Continuation.GetScore(cont2, piece, move);
+             + Continuation.GetScore(them, previous1, color, move)
+             + Continuation.GetScore(color, previous2, color, move);
     }
 
-    // A quiet move caused a beta cutoff: every table learns it here.
+    // A quiet move of 'color' caused a beta cutoff: every table learns it here.
     // 'quietsTried': the quiet moves searched before it in this node; they did not cut, so they get a penalty.
-    // 'previousMove' / 'previousPiece': the opponent's move into this node (Move.None after a null move
-    // or at the root) and its moving piece with color.
-    // 'cont1' / 'cont2': continuation keys of the moves one and two plies earlier.
+    // 'previous1': the opponent's move into this node, 'previous2': our move before it
+    // (Move.None after a null move or before the root).
     public void UpdateQuietCutoff(Move move, int color, int depth, int ply, ref MoveList quietsTried,
-                                  Move previousMove, int previousPiece,
-                                  ContinuationKey cont1, ContinuationKey cont2)
+                                  Move previous1, Move previous2)
     {
-        Killers.Add(ply, move);
+        int them = color ^ 1;
 
-        if (previousMove != Move.None)
-        {
-            CounterMoves.SetMove(previousPiece, previousMove.To, move);
-        }
+        Killers.Add(ply, move);
+        CounterMoves.SetMove(them, previous1, move);
 
         int amount = Bonus(depth);
 
-        int piece = Piece.WithColor(color, move.MovingPiece);
         Quiet.AddBonus(color, move, amount);
-        Continuation.AddBonus(cont1, piece, move, amount);
-        Continuation.AddBonus(cont2, piece, move, amount);
+        Continuation.AddBonus(them, previous1, color, move, amount);
+        Continuation.AddBonus(color, previous2, color, move, amount);
 
         for (int i = 0; i < quietsTried.Count; i++)
         {
             Move tried = quietsTried[i];
-            int triedPiece = Piece.WithColor(color, tried.MovingPiece);
             Quiet.AddPenalty(color, tried, amount);
-            Continuation.AddPenalty(cont1, triedPiece, tried, amount);
-            Continuation.AddPenalty(cont2, triedPiece, tried, amount);
+            Continuation.AddPenalty(them, previous1, color, tried, amount);
+            Continuation.AddPenalty(color, previous2, color, tried, amount);
         }
     }
 

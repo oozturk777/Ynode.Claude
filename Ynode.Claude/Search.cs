@@ -74,8 +74,8 @@ public sealed class Searcher
     // What happened on the current search path, one item per ply
     private struct SearchStackItem
     {
-        public Move Move;    // the move played from this ply (Move.None: null move, or not played yet)
-        public int Piece;    // its moving piece with color (Piece.WithColor)
+        public Move Move;    // the move played from this ply (Move.None: null move, or not played yet);
+                             // it holds the moving piece, the color follows from the ply
     }
 
     // Items before the root (ply -1, -2) exist so that every node can look back two plies.
@@ -337,20 +337,18 @@ public sealed class Searcher
         Move killer1 = history.Killers.First(ply);
         Move killer2 = history.Killers.Second(ply);
 
-        // The opponent's move into this node and the quiet move that last refuted it
-        Move previousMove = Item(ply - 1).Move;
-        int previousPiece = Item(ply - 1).Piece;
-        Move counterMove = previousMove != Move.None
-                         ? history.CounterMoves.GetMove(previousPiece, previousMove.To)
-                         : Move.None;
-
-        // The moves one and two plies earlier, for the continuation history
-        ContinuationKey cont1 = ContinuationHistory.Key(previousMove, previousPiece);
-        ContinuationKey cont2 = ContinuationHistory.Key(Item(ply - 2).Move, Item(ply - 2).Piece);
-
-        var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2, counterMove,
-                                    history, cont1, cont2, noisyOnly: false);
         int us = pos.SideToMove;
+
+        // previous1: the opponent's move into this node; previous2: our move before it
+        // (Move.None after a null move or before the root)
+        Move previous1 = Item(ply - 1).Move;
+        Move previous2 = Item(ply - 2).Move;
+
+        // The quiet move that last refuted the opponent's move
+        Move counterMove = history.CounterMoves.GetMove(us ^ 1, previous1);
+
+        var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2, counterMove, history,
+                                    previous1, previous2, noisyOnly: false);
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
@@ -426,9 +424,7 @@ public sealed class Searcher
             }
 
             // The child sees which move led to it
-            ref SearchStackItem item = ref Item(ply);
-            item.Move = move;
-            item.Piece = Piece.WithColor(us, move.MovingPiece);
+            Item(ply).Move = move;
 
             int newDepth = depth - 1;
             int score;
@@ -478,8 +474,7 @@ public sealed class Searcher
                     {
                         if (quiet)
                         {
-                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, previousMove, previousPiece,
-                                                      cont1, cont2);
+                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, previous1, previous2);
                         }
 
                         break;   // beta cutoff: the opponent will avoid this line
