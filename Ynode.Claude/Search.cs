@@ -440,19 +440,29 @@ public sealed class Searcher
                 reduction = Math.Min(LMR.Reduction(depth, legalMoves, pvNode), newDepth - 1);   // at least depth 1 left
             }
 
-            if (reduction > 0)
+            // Principal variation search: the first move gets the full window. Every later move is
+            // expected to be worse, so it only has to prove "not better than alpha" with a zero window
+            // (cheaper: many more cutoffs). If it is better after all, it is searched again.
+            if (legalMoves == 1)
             {
-                // Reduced, zero window: "is it better than alpha?"
-                score = -Search(ref pos, newDepth - reduction, ply + 1, -alpha - 1, -alpha, ref childPv, true);
-                if (score > alpha)
-                {
-                    // It might be: search it properly
-                    score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
-                }
+                score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
             }
             else
             {
-                score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
+                // Zero window, reduced if LMR applies
+                score = -Search(ref pos, newDepth - reduction, ply + 1, -alpha - 1, -alpha, ref childPv, true);
+
+                // A reduced move beat alpha: zero window again, at full depth
+                if (score > alpha && reduction > 0)
+                {
+                    score = -Search(ref pos, newDepth, ply + 1, -alpha - 1, -alpha, ref childPv, true);
+                }
+
+                // Better than alpha and the window is wider (PV node): the exact score needs the full window
+                if (score > alpha && score < beta)
+                {
+                    score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
+                }
             }
 
             pos.UnmakeMove(move, in undo);
