@@ -463,7 +463,8 @@ public sealed class Searcher
                             - (refutation ? 1 : 0)
                             + (ttCapture ? 1 : 0);
             }
-            else if (lateMove && picker.IsBadNoisy)
+
+            if (lateMove && picker.IsBadNoisy)
             {
                 // A late capture or promotion that loses material
                 reduction = LMR.BadNoisyReduction(depth, legalMoves, pvNode);
