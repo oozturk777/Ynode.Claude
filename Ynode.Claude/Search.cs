@@ -344,8 +344,12 @@ public sealed class Searcher
                          ? history.CounterMoves.GetMove(previousPiece, previousMove.To)
                          : Move.None;
 
+        // The moves one and two plies earlier, for the continuation history
+        ContinuationKey cont1 = ContinuationHistory.Key(previousMove, previousPiece);
+        ContinuationKey cont2 = ContinuationHistory.Key(Item(ply - 2).Move, Item(ply - 2).Piece);
+
         var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2, counterMove,
-                                    history, noisyOnly: false);
+                                    history, cont1, cont2, noisyOnly: false);
         int us = pos.SideToMove;
 
         int bestScore = -Infinity;
@@ -474,7 +478,8 @@ public sealed class Searcher
                     {
                         if (quiet)
                         {
-                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, previousMove, previousPiece);
+                            history.UpdateQuietCutoff(move, us, depth, ply, ref quietsTried, previousMove, previousPiece,
+                                                      cont1, cont2);
                         }
 
                         break;   // beta cutoff: the opponent will avoid this line

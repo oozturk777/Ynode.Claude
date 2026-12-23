@@ -10,7 +10,7 @@ namespace Ynode.Claude;
 //   3. good noisy      captures and promotions by MVV-LVA whose SEE is >= 0
 //   4. killer 1, 2     quiet moves that caused a cutoff at this ply in a sibling node, checked
 //   5. counter move    the quiet move that last refuted the opponent's previous move, checked
-//   6. quiet moves     by history score (not in quiescence, unless in check)
+//   6. quiet moves     by history score: from-to + continuation (not in quiescence, unless in check)
 //   7. bad noisy       the noisy moves that lose material (SEE < 0), kept back from stage 3
 //
 // A move given by an earlier stage is skipped when it comes again in a later one.
@@ -52,17 +52,20 @@ public ref struct MovePicker
     private readonly Move killer2;
     private readonly Move counterMove;
     private readonly History history;              // quiet move scores
+    private readonly ContinuationKey cont1;        // the move one ply earlier (continuation history)
+    private readonly ContinuationKey cont2;        // the move two plies earlier
     private readonly bool noisyOnly;               // quiescence when not in check
 
     // Quiescence: no PV move, no killers, no counter move (quiet moves only come in check)
     public MovePicker(Move ttMove, History history, bool noisyOnly)
-        : this(ttMove, Move.None, Move.None, Move.None, Move.None, history, noisyOnly)
+        : this(ttMove, Move.None, Move.None, Move.None, Move.None, history,
+               ContinuationKey.None, ContinuationKey.None, noisyOnly)
     {
     }
 
     // 'ttMove' must already be checked (MoveGen.MoveFromKey does that); PV move, killers and counter move are checked here.
     public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, Move counterMove,
-                      History history, bool noisyOnly)
+                      History history, ContinuationKey cont1, ContinuationKey cont2, bool noisyOnly)
     {
         this.ttMove = ttMove;
         this.pvMove = pvMove;
@@ -70,6 +73,8 @@ public ref struct MovePicker
         this.killer2 = killer2;
         this.counterMove = counterMove;
         this.history = history;
+        this.cont1 = cont1;
+        this.cont2 = cont2;
         this.noisyOnly = noisyOnly;
         stage = StageTTMove;
     }
@@ -262,12 +267,12 @@ public ref struct MovePicker
         }
     }
 
-    // Quiet moves: how often (and how deep) the same from-to move caused a cutoff before
+    // Quiet moves: how well the same from-to move, and the same move after the last two moves, cut before
     private void ScoreQuiet(int start, int color)
     {
         for (int i = start; i < moves.Count; i++)
         {
-            scores[i] = history.Quiet.GetScore(color, moves[i]);
+            scores[i] = history.QuietScore(color, moves[i], cont1, cont2);
         }
     }
 
