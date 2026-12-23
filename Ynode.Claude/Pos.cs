@@ -137,6 +137,20 @@ public struct Pos
         return false;
     }
 
+    // All pieces of both colors that attack 'square', with 'occupied' as the board's blockers.
+    // Passing an 'occupied' with some pieces taken out reveals the sliders behind them (x-rays);
+    // the caller masks the result with 'occupied' to drop the pieces taken out.
+    public readonly BitBoard AttackersTo(int square, BitBoard occupied)
+    {
+        BitBoard queens = pieceBB[Piece.Queen];
+        return (Attacks.Pawn(Color.Black, square) & colorBB[Color.White] & pieceBB[Piece.Pawn])
+             | (Attacks.Pawn(Color.White, square) & colorBB[Color.Black] & pieceBB[Piece.Pawn])
+             | (Attacks.Knight(square) & pieceBB[Piece.Knight])
+             | (Attacks.King(square) & pieceBB[Piece.King])
+             | (Attacks.Bishop(square, occupied) & (pieceBB[Piece.Bishop] | queens))
+             | (Attacks.Rook(square, occupied) & (pieceBB[Piece.Rook] | queens));
+    }
+
     // True if the king of 'color' is attacked.
     // After MakeMove, InCheck(SideToMove ^ 1) tells whether the move left its own king in check.
     public readonly bool InCheck(int color)
