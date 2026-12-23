@@ -451,30 +451,30 @@ public sealed class Searcher
                             && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
                             && !inCheck && !givesCheck;
 
-            if (lateMove && quiet)
+            if (lateMove)
             {
-                // One ply more when not improving; less for a good history score, more for a bad one;
-                // one ply less for a killer or counter move (it cut elsewhere); one ply more when the
-                // TT move is a capture (the best move here is likely not a quiet one).
-                int historyScore = history.QuietScore(us, move, previous1, previous2);
-                bool refutation = move == killer1 || move == killer2 || move == counterMove;
-                reduction = LMR.Reduction(depth, legalMoves, pvNode)
-                            + (improving ? 0 : 1)
-                            - LMR.HistoryAdjustment(historyScore)
-                            - (refutation ? 1 : 0)
-                            + (ttCapture ? 1 : 0);
-            }
-            else
-            if (lateMove && picker.IsBadNoisy)
-            {
-                // A late capture or promotion that loses material
-                reduction = LMR.BadNoisyReduction(depth, legalMoves, pvNode);
-            }
+                if (quiet)
+                {
+                    // One ply more when not improving; less for a good history score, more for a bad one;
+                    // one ply less for a killer or counter move (it cut elsewhere); one ply more when the
+                    // TT move is a capture (the best move here is likely not a quiet one).
+                    int historyScore = history.QuietScore(us, move, previous1, previous2);
+                    bool refutation = move == killer1 || move == killer2 || move == counterMove;
+                    reduction = LMR.Reduction(depth, legalMoves, pvNode)
+                                + (improving ? 0 : 1)
+                                - LMR.HistoryAdjustment(historyScore)
+                                - (refutation ? 1 : 0)
+                                + (ttCapture ? 1 : 0);
+                }
+                else
+                if (picker.IsBadNoisy)
+                {
+                    // A late capture or promotion that loses material
+                    reduction = LMR.BadNoisyReduction(depth, legalMoves, pvNode);
+                }
 
-            // Only when reduced (depth >= LMR.MinDepth, so the upper bound is at least 1)
-            if (reduction != 0)
-            {
-                reduction = Math.Clamp(reduction, 0, newDepth - 1);   // never an extension, at least depth 1 left
+                // Never an extension, at least depth 1 left (depth >= LMR.MinDepth: the upper bound is at least 1)
+                reduction = Math.Clamp(reduction, 0, newDepth - 1);
             }
 
             // Principal variation search: the first move gets the full window. Every later move is
