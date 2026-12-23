@@ -325,10 +325,10 @@ public sealed class Searcher
 
         // Null move pruning: if we pass and a reduced search still reaches beta,
         // a real move will do at least as well: cut this node.
-        // Not in check (passing would be illegal), not without pieces (zugzwang),
+        // Not in check (passing would be illegal), not with only pawns or a single minor piece (zugzwang),
         // not when we are already below beta, never twice in a row.
         if (allowNull && ply > 0 && !inCheck && depth >= NullMoveMinDepth
-            && pos.HasNonPawnMaterial(pos.SideToMove)
+            && pos.HasNullMoveMaterial(pos.SideToMove)
             && staticEval >= beta)
         {
             Item(ply).Move = Move.None;   // the child has no previous move to answer
