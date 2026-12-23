@@ -48,23 +48,23 @@ public ref struct MovePicker
     private readonly Move pvMove;
     private readonly Move killer1;
     private readonly Move killer2;
-    private readonly ReadOnlySpan<int> history;   // side to move's history, index from * Square.Count + to
-    private readonly bool noisyOnly;              // quiescence when not in check
+    private readonly QuietHistory? quietHistory;   // null in quiescence: quiet moves score 0
+    private readonly bool noisyOnly;               // quiescence when not in check
 
     // Quiescence: no PV move, no killers, no history
     public MovePicker(Move ttMove, bool noisyOnly)
-        : this(ttMove, Move.None, Move.None, Move.None, default, noisyOnly)
+        : this(ttMove, Move.None, Move.None, Move.None, null, noisyOnly)
     {
     }
 
     // 'ttMove' must already be checked (MoveGen.MoveFromKey does that); PV move and killers are checked here.
-    public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, ReadOnlySpan<int> history, bool noisyOnly)
+    public MovePicker(Move ttMove, Move pvMove, Move killer1, Move killer2, QuietHistory? quietHistory, bool noisyOnly)
     {
         this.ttMove = ttMove;
         this.pvMove = pvMove;
         this.killer1 = killer1;
         this.killer2 = killer2;
-        this.history = history;
+        this.quietHistory = quietHistory;
         this.noisyOnly = noisyOnly;
         stage = StageTTMove;
     }
@@ -169,7 +169,7 @@ public ref struct MovePicker
                     // Appended after the noisy moves: the bad noisy moves at the front stay
                     int quietStart = moves.Count;
                     MoveGen.GenerateQuiet(in pos, ref moves);
-                    ScoreQuiet(quietStart);
+                    ScoreQuiet(quietStart, pos.SideToMove);
                     index = quietStart;
                     stage = StageQuiet;
                     break;
@@ -248,13 +248,11 @@ public ref struct MovePicker
     }
 
     // Quiet moves: how often (and how deep) the same from-to move caused a cutoff before
-    private void ScoreQuiet(int start)
+    private void ScoreQuiet(int start, int color)
     {
-        bool hasHistory = !history.IsEmpty;
         for (int i = start; i < moves.Count; i++)
         {
-            Move move = moves[i];
-            scores[i] = hasHistory ? history[move.From * Square.Count + move.To] : 0;
+            scores[i] = quietHistory != null ? quietHistory.Get(color, moves[i]) : 0;
         }
     }
 

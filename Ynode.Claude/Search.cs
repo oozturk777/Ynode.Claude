@@ -322,7 +322,7 @@ public sealed class Searcher
         Move killer1 = history.Killers.First(ply);
         Move killer2 = history.Killers.Second(ply);
         var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2,
-                                    history.Quiet.ForColor(pos.SideToMove), noisyOnly: false);
+                                    history.Quiet, noisyOnly: false);
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any

@@ -11,14 +11,16 @@ public sealed class QuietHistory
     // One value per from-to pair of one color
     private const int SquarePairs = Square.Count * Square.Count;
 
-    private readonly int[] table = new int[Color.Count * Square.Count * Square.Count];
+    private readonly int[] scores = new int[Color.Count * Square.Count * Square.Count];
 
-    // The values of one color for MovePicker, index from * Square.Count + to
-    public ReadOnlySpan<int> ForColor(int color) => table.AsSpan(color * SquarePairs, SquarePairs);
+    public int Get(int color, Move move)
+    {
+        return scores[Index(color, move)];
+    }
 
     public void Add(int color, Move move, int bonus)
     {
-        ref int entry = ref table[color * SquarePairs + move.From * Square.Count + move.To];
+        ref int entry = ref scores[Index(color, move)];
         entry += bonus;
         if (entry >= Max)
         {
@@ -28,14 +30,20 @@ public sealed class QuietHistory
 
     public void Halve()
     {
-        for (int i = 0; i < table.Length; i++)
+        for (int i = 0; i < scores.Length; i++)
         {
-            table[i] /= 2;
+            scores[i] /= 2;
         }
     }
 
     public void Clear()
     {
-        Array.Clear(table);
+        Array.Clear(scores);
+    }
+
+    // [color][from][to]
+    private static int Index(int color, Move move)
+    {
+        return color * SquarePairs + move.From * Square.Count + move.To;
     }
 }
