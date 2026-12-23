@@ -314,14 +314,14 @@ public sealed class Searcher
 
         // The TT move is rebuilt from its key and checked: a wrong or foreign key gives Move.None
         Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
-        var picker = new MovePicker(ttMove, PvMoveAt(ply), history.Killer1(ply), history.Killer2(ply),
-                                    history.Quiet(pos.SideToMove), noisyOnly: false);
+        Move killer1 = history.Killers.First(ply);
+        Move killer2 = history.Killers.Second(ply);
+        var picker = new MovePicker(ttMove, PvMoveAt(ply), killer1, killer2,
+                                    history.Quiet.ForColor(pos.SideToMove), noisyOnly: false);
 
         int bestScore = -Infinity;
         Move bestMove = Move.None;   // the move that raised alpha, if any
         int legalMoves = 0;
-        Move killer1 = history.Killer1(ply);
-        Move killer2 = history.Killer2(ply);
         Move move;
 
         // Futility: shallow, not on the PV, not in check, and even a generous margin on top of
