@@ -6,7 +6,7 @@ Author: Orhan Öztürk, supported by Claude.
 
 ## Status
 
-Version **0004**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
+Version **0005**. See [CHANGELOG.md](CHANGELOG.md) for what each version contains,
 and the [Releases](../../releases) page for each version's test result against the previous one.
 Every new version is accepted only after an Elo test against the previous one.
 
@@ -22,6 +22,8 @@ Every new version is accepted only after an Elo test against the previous one.
 - Aspiration windows (from depth 4, ±25, widened on fail low / high)
 - Null move pruning (R = 3)
 - Late move reductions (logarithmic table, zero-window search with full re-search)
+- Shallow-node pruning: reverse futility, futility, late move pruning
+- A stopped iteration still counts: a root move proven better than the previous best is played
 
 **Move ordering**
 - Staged move generation: TT move → PV move → captures (MVV-LVA) → killers → quiet moves
@@ -37,13 +39,15 @@ Every new version is accepted only after an Elo test against the previous one.
 
 | Version | vs previous | Elo |
 |---|---|---|
+| 0005 | 0004 | +147 ± 79 |
 | 0004 | 0003 | +134 ± 43 |
 | 0003 | 0002 | +176 ± 62 |
 | 0002 | 0001 | +195 ± 69 |
 | 0001 | material only | +52 ± 68 |
 
-**Planned next**: more pruning (reverse futility, futility, late move pruning), full PVS,
-SEE, a better evaluation and later an own NNUE trained on the engine's own games.
+**Planned next**: static exchange evaluation (SEE) for move ordering and pruning, then
+continuation histories, finer late move reductions, and later an own NNUE trained on the
+engine's own games.
 
 ## Using the engine
 
@@ -84,6 +88,35 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 ## Release notes
 
 All versions, newest first. The same text is on each version's [release](../../releases) page.
+
+### Ynode.Claude 0005
+
+Reverse futility, futility and late move pruning.
+
+#### Changes
+- Reverse futility pruning: in a shallow node (depth <= 6) far above beta
+  (static eval − 80 per ply ≥ beta), return without searching
+- Futility pruning: in a shallow node (depth <= 3) far below alpha
+  (static eval + 100 + 100 per ply ≤ alpha), quiet moves that do not give check are skipped
+- Late move pruning: in a shallow node (depth <= 3) only the first 3 + depth² quiet moves are searched
+- None of them on the PV or in check; the static evaluation is computed once per node
+- A stopped iteration is not thrown away: a root move searched to the end that beat
+  the previous best (or failed high) is played
+- Bench: 254051
+
+#### Test vs 0004
+
+| | |
+|---|---|
+| Games | 55 |
+| Result (W – L – D) | 29 – 7 – 19 |
+| Score | 70.0 % |
+| Elo | +147 ± 79 |
+| Time forfeits | none |
+| Time control | 5 s + 0.5 s, Hash 32 MB, Karpov.pgn openings |
+| SPRT (0, 30) | H1 accepted, LLR 2.97 (bounds ±2.94) |
+
+---
 
 ### Ynode.Claude 0004
 

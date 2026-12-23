@@ -4,6 +4,22 @@ Versions are numbered 0001, 0002, ... The same number is used for the git tag an
 (`Ynode.Claude_0001`), the UCI name (`id name Ynode.Claude 0001`) and the build folder (`Ynode.Claude_0001\`).
 Every version after 0001 is accepted only after an Elo test against the previous one.
 
+## 0005 – Reverse futility, futility and late move pruning (2026-12-23)
+
+Test vs 0004: +147 ± 79 Elo, SPRT (0, 30) passed after 55 games (details in the release notes).
+
+- Static evaluation computed once per node (not in check), shared by the pruning decisions
+- Reverse futility pruning: not on the PV, not in check, depth <= 6:
+  if staticEval - 80 · depth >= beta, return without searching
+- Futility pruning: not on the PV, not in check, depth <= 3:
+  if staticEval + 100 + 100 · depth <= alpha, quiet moves that do not give check are skipped
+- Late move pruning: not on the PV, not in check, depth <= 3:
+  only the first 3 + depth² quiet moves are searched (checks excepted)
+- A stopped iteration is not thrown away: a root move searched to the end that beat
+  the previous best (or failed high) is played
+- Style: an empty line after every if / else block
+- Bench: 254051
+
 ## 0004 – Aspiration windows, late move reductions (2026-12-20)
 
 Test vs 0003: +134 ± 43 Elo, SPRT (0, 10) passed after 210 games (details in the release notes).
