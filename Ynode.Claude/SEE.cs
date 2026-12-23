@@ -21,7 +21,7 @@ public static class SEE
 
     // A capture of a piece worth at least the capturer: its SEE is >= 0 without computing it
     // (the worst case is losing the capturer for the captured piece)
-    public static bool CannotLoseMaterial(Move move)
+    public static bool TakesEqualOrMore(Move move)
     {
         return move.IsCapture && !move.IsPromotion && value[move.CapturedPiece] >= value[move.MovingPiece];
     }

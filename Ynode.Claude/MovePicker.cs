@@ -119,7 +119,7 @@ public ref struct MovePicker
                     while ((move = PickBest()) != Move.None)
                     {
                         // Taking a piece worth at least the capturer can never lose material: no SEE needed
-                        if (SEE.CannotLoseMaterial(move))
+                        if (SEE.TakesEqualOrMore(move))
                         {
                             return move;
                         }

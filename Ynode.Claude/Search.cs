@@ -348,7 +348,7 @@ public sealed class Searcher
             // MakeMove, where it is known whether the move gives check. Never the first move, and
             // only once a searched move has a score that is not a forced loss.
             bool seePrune = false;
-            if (seeNode && legalMoves > 0 && bestScore > -MateBound && !SEE.CannotLoseMaterial(move))
+            if (seeNode && legalMoves > 0 && bestScore > -MateBound && !SEE.TakesEqualOrMore(move))
             {
                 int threshold = quiet ? -SeeQuietMargin * depth : -SeeNoisyMargin * depth * depth;
                 int see = picker.SeeKnown ? picker.LastSee : SEE.Evaluate(in pos, move);
