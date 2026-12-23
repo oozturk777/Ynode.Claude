@@ -23,6 +23,7 @@ public static class LMR
         {
             r--;
         }
+
         return Math.Max(r, 0);
     }
 

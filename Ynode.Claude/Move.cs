@@ -137,6 +137,7 @@ public readonly struct Move
         {
             uci += Piece.ToFenChar(Color.Black, PromotionPiece);
         }
+
         return uci;
     }
 

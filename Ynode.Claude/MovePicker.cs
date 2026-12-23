@@ -70,6 +70,7 @@ public ref struct MovePicker
                     {
                         return ttMove;
                     }
+
                     break;
 
                 case StagePvMove:
@@ -78,6 +79,7 @@ public ref struct MovePicker
                     {
                         return pvMove;
                     }
+
                     break;
 
                 case StageGenerateNoisy:
@@ -95,6 +97,7 @@ public ref struct MovePicker
                     {
                         return move;
                     }
+
                     stage = noisyOnly ? StageDone : StageKiller1;
                     break;
                 }
@@ -105,6 +108,7 @@ public ref struct MovePicker
                     {
                         return killer1;
                     }
+
                     break;
 
                 case StageKiller2:
@@ -113,6 +117,7 @@ public ref struct MovePicker
                     {
                         return killer2;
                     }
+
                     break;
 
                 case StageGenerateQuiet:
@@ -130,6 +135,7 @@ public ref struct MovePicker
                     {
                         return move;
                     }
+
                     stage = StageDone;
                     break;
                 }
@@ -170,10 +176,12 @@ public ref struct MovePicker
             {
                 score += (move.CapturedPiece + 1) * 8 - move.MovingPiece;
             }
+
             if (move.PromotionPiece == Piece.Queen)
             {
                 score += 64;
             }
+
             scores[i] = score;
         }
     }

@@ -47,6 +47,7 @@ public struct PvPath
             {
                 text.Append(' ');
             }
+
             text.Append(moves[i].ToUci());
         }
         return text.ToString();

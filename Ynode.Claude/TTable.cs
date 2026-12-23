@@ -136,6 +136,7 @@ public sealed unsafe class TTable : IDisposable
             {
                 return;
             }
+
             if (moveKey == 0)
             {
                 moveKey = old.MoveKey;

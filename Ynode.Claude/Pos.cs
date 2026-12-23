@@ -112,10 +112,12 @@ public struct Pos
         {
             return true;
         }
+
         if ((Attacks.Knight(square) & pieceBB[Piece.Knight] & attackers) != 0)
         {
             return true;
         }
+
         if ((Attacks.King(square) & pieceBB[Piece.King] & attackers) != 0)
         {
             return true;
@@ -126,6 +128,7 @@ public struct Pos
         {
             return true;
         }
+
         if ((Attacks.Rook(square, pieceAllBB) & (pieceBB[Piece.Rook] | queens) & attackers) != 0)
         {
             return true;
@@ -192,22 +195,27 @@ public struct Pos
         {
             CastlingRights &= ~(Castling.WhiteShortCastle | Castling.WhiteLongCastle);
         }
+
         if (!HasPiece(Color.White, Piece.Rook, Square.H1))
         {
             CastlingRights &= ~Castling.WhiteShortCastle;
         }
+
         if (!HasPiece(Color.White, Piece.Rook, Square.A1))
         {
             CastlingRights &= ~Castling.WhiteLongCastle;
         }
+
         if (!HasPiece(Color.Black, Piece.King, Square.E8))
         {
             CastlingRights &= ~(Castling.BlackShortCastle | Castling.BlackLongCastle);
         }
+
         if (!HasPiece(Color.Black, Piece.Rook, Square.H8))
         {
             CastlingRights &= ~Castling.BlackShortCastle;
         }
+
         if (!HasPiece(Color.Black, Piece.Rook, Square.A8))
         {
             CastlingRights &= ~Castling.BlackLongCastle;
@@ -277,6 +285,7 @@ public struct Pos
             UnmakeMove(move, in undo);
             return false;
         }
+
         return true;
     }
 
@@ -287,6 +296,7 @@ public struct Pos
         {
             return false;
         }
+
         UnmakeMove(move, in undo);
         return true;
     }
@@ -310,6 +320,7 @@ public struct Pos
         {
             hash ^= Zobrist.EnPassantKey(Square.File(EPSquare));
         }
+
         hash ^= Zobrist.CastlingKey(CastlingRights);
 
         // 1. Capture: remove the captured piece first, so 'to' is empty
@@ -365,6 +376,7 @@ public struct Pos
         {
             FiftyMoveCnt++;
         }
+
         if (us == Color.Black)
         {
             FullMoveNumber++;
@@ -456,6 +468,7 @@ public struct Pos
         {
             return move.To;
         }
+
         return us == Color.White ? move.To - 8 : move.To + 8;
     }
 
@@ -548,6 +561,7 @@ public struct Pos
                     sb.Append(empty);
                     empty = 0;
                 }
+
                 sb.Append(Piece.ToFenChar(color64[square], piece));
             }
 
@@ -555,6 +569,7 @@ public struct Pos
             {
                 sb.Append(empty);
             }
+
             if (rank > 0)
             {
                 sb.Append('/');
@@ -573,14 +588,17 @@ public struct Pos
             {
                 sb.Append('K');
             }
+
             if ((CastlingRights & Castling.WhiteLongCastle) != 0)
             {
                 sb.Append('Q');
             }
+
             if ((CastlingRights & Castling.BlackShortCastle) != 0)
             {
                 sb.Append('k');
             }
+
             if ((CastlingRights & Castling.BlackLongCastle) != 0)
             {
                 sb.Append('q');

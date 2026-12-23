@@ -63,6 +63,7 @@ public sealed class Engine
                 output($"info string illegal or unknown move {uci}, ignoring the rest");
                 break;
             }
+
             pos.MakeMove(move, out _);   // legal: TryFindLegalMove checked it
             gameKeys.Add(pos.HashKey);
         }

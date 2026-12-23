@@ -199,6 +199,7 @@ public static class MoveGen
         {
             list.Add(new Move(kingFrom, kingFrom + 2, Piece.King, flag: MoveFlag.ShortCastle));
         }
+
         if (CanCastle(in pos, us, shortSide: false))
         {
             list.Add(new Move(kingFrom, kingFrom - 2, Piece.King, flag: MoveFlag.LongCastle));
@@ -324,6 +325,7 @@ public static class MoveGen
         {
             return false;
         }
+
         if (captured != Piece.None && pos.ColorAt(to) != them)
         {
             return false;
@@ -348,6 +350,7 @@ public static class MoveGen
                     && to == from + 2 * up
                     && !BitOps.IsSet(occupied, from + up);
             }
+
             if (flag != MoveFlag.Normal)
             {
                 return false;
@@ -372,6 +375,7 @@ public static class MoveGen
                 && to == (shortSide ? kingFrom + 2 : kingFrom - 2)
                 && CanCastle(in pos, us, shortSide);
         }
+
         if (flag != MoveFlag.Normal)
         {
             return false;

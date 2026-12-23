@@ -110,6 +110,7 @@ public static class Square
         {
             return "-";
         }
+
         return Names[square];
     }
 

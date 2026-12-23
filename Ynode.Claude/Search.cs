@@ -117,10 +117,18 @@ public sealed class Searcher
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
-            score = AspirationSearch(ref pos, depth, score, ref rootPv);
+            score = AspirationSearch(ref pos, depth, score, ref rootPv, out Move partialBest);
             if (stop)
             {
-                break;   // unfinished iteration: keep the result of the previous one
+                // Unfinished iteration. The previous best move is searched first, so a root move
+                // that was searched to the end and beat it is better information than the
+                // previous iteration's choice. Otherwise keep the previous result.
+                if (partialBest != Move.None)
+                {
+                    bestMove = partialBest;
+                }
+
+                break;
             }
 
             bestMove = rootPv[0];
@@ -146,8 +154,11 @@ public sealed class Searcher
     // so the root is searched with a narrow window around it: more cutoffs, fewer nodes.
     // If the result falls outside the window it is only a bound: widen that side and search again.
     // Only a result inside the window is exact and comes with a full PV.
-    private int AspirationSearch(ref Pos pos, int depth, int lastScore, ref PvPath rootPv)
+    // 'partialBest': if the search is stopped, the best root move this iteration proved
+    // (searched to the end and better than the moves before it, or failed high), else Move.None.
+    private int AspirationSearch(ref Pos pos, int depth, int lastScore, ref PvPath rootPv, out Move partialBest)
     {
+        partialBest = Move.None;
         int window = AspirationWindow;
         int alpha = -Infinity;
         int beta = Infinity;
@@ -164,6 +175,12 @@ public sealed class Searcher
             int score = Search(ref pos, depth, 0, alpha, beta, ref rootPv, true);
             if (stop)
             {
+                // A stopped root keeps in rootPv only moves whose search finished and raised alpha
+                if (rootPv.Length > 0)
+                {
+                    partialBest = rootPv[0];
+                }
+
                 return score;
             }
 
@@ -171,6 +188,10 @@ public sealed class Searcher
             {
                 return score;   // inside the window: exact
             }
+
+            // Fail high: that move is at least as good as beta, keep it in case the re-search is stopped.
+            // Fail low: no move is proven better than before.
+            partialBest = score >= beta && rootPv.Length > 0 ? rootPv[0] : Move.None;
 
             window *= 2;
             if (window > AspirationMaxWindow)
@@ -219,10 +240,12 @@ public sealed class Searcher
         {
             return 0;
         }
+
         if (ply > 0 && pos.FiftyMoveCnt >= 100)
         {
             return 0;   // fifty-move rule (100 half moves)
         }
+
         if (ply >= MaxPly - 1)
         {
             return Eval.Evaluate(in pos);
@@ -277,6 +300,7 @@ public sealed class Searcher
             {
                 return 0;
             }
+
             if (nullScore >= beta)
             {
                 return nullScore >= MateBound ? beta : nullScore;   // a mate found after a pass is not real
@@ -314,6 +338,7 @@ public sealed class Searcher
             {
                 continue;   // illegal: own king left in check (already taken back)
             }
+
             legalMoves++;
 
             bool quiet = !move.IsCapture && !move.IsPromotion;
@@ -366,6 +391,7 @@ public sealed class Searcher
             {
                 score = -Search(ref pos, newDepth, ply + 1, -beta, -alpha, ref childPv, true);
             }
+
             pos.UnmakeMove(move, in undo);
 
             if (stop)
@@ -387,6 +413,7 @@ public sealed class Searcher
                         {
                             history.UpdateQuietCutoff(move, pos.SideToMove, depth, ply);
                         }
+
                         break;   // beta cutoff: the opponent will avoid this line
                     }
                 }
@@ -419,6 +446,7 @@ public sealed class Searcher
         {
             return 0;
         }
+
         if (ply >= MaxPly - 1)
         {
             return Eval.Evaluate(in pos);
@@ -439,10 +467,12 @@ public sealed class Searcher
             {
                 return standPat;
             }
+
             if (standPat > alpha)
             {
                 alpha = standPat;
             }
+
             bestScore = standPat;
         }
 
@@ -458,6 +488,7 @@ public sealed class Searcher
             {
                 continue;   // illegal
             }
+
             legalMoves++;
 
             int score = -Quiescence(ref pos, ply + 1, -beta, -alpha, ref childPv);
@@ -519,10 +550,12 @@ public sealed class Searcher
         {
             return score + ply;
         }
+
         if (score <= -MateBound)
         {
             return score - ply;
         }
+
         return score;
     }
 
@@ -532,10 +565,12 @@ public sealed class Searcher
         {
             return score - ply;
         }
+
         if (score <= -MateBound)
         {
             return score + ply;
         }
+
         return score;
     }
 
@@ -583,6 +618,7 @@ public sealed class Searcher
         {
             stop = true;
         }
+
         return stop;
     }
 
@@ -618,10 +654,12 @@ public sealed class Searcher
         {
             return $"mate {(Mate - score + 1) / 2}";
         }
+
         if (score <= -MateBound)
         {
             return $"mate {-(Mate + score) / 2}";
         }
+
         return $"cp {score}";
     }
 }

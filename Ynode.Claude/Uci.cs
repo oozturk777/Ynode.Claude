@@ -74,6 +74,7 @@ public static class Uci
                     {
                         engine.Perft(depth);
                     }
+
                     break;
 
                 case "bench":
@@ -82,6 +83,7 @@ public static class Uci
                     {
                         benchDepth = value;
                     }
+
                     engine.Bench(benchDepth);
                     break;
 

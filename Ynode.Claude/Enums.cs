@@ -29,6 +29,7 @@ public static class Piece
         {
             return '.';
         }
+
         return color == Color.White ? WhiteFenChars[piece] : BlackFenChars[piece];
     }
 

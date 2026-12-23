@@ -301,6 +301,7 @@ public static class Attacks
                 {
                     break;
                 }
+
                 file += fileSteps[dir];
                 rank += rankSteps[dir];
             }
