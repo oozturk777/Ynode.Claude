@@ -55,6 +55,33 @@ public sealed class Engine
         searcher.MoveOverhead = Math.Clamp(milliseconds, Searcher.MinMoveOverhead, Searcher.MaxMoveOverhead);
     }
 
+    // "setoption name EvalFile value <file>": loads the network; an empty value or "<empty>"
+    // goes back to the hand-made evaluation. The table is cleared: its scores came from the other evaluation.
+    public void SetEvalFile(string path)
+    {
+        Stop();
+        ttable.Clear();
+
+        if (path.Length == 0 || path == "<empty>")
+        {
+            NnueEval.Unload();
+            output("info string EvalFile none: hand-made evaluation");
+            return;
+        }
+
+        try
+        {
+            NnueEval.Load(path);
+            output($"info string EvalFile {path} loaded: {NnueConfig.Inputs}-{NnueConfig.H1}-{NnueConfig.H2}-{NnueConfig.H3} float");
+        }
+        catch (Exception e)
+        {
+            NnueEval.Unload();
+            output($"info string EvalFile {path} not loaded ({e.Message}): hand-made evaluation");
+        }
+
+    }
+
     // "position startpos|fen ... moves m1 m2 ..."
     public void SetPosition(string fen, IReadOnlyList<string> moves)
     {
@@ -140,6 +167,50 @@ public sealed class Engine
         };
         thread.Start();
         thread.Join();
+    }
+
+    // "datafilter <output | -> <maxScore> <input1> [input2 ...]": cleans datagen output. Waits until it is done.
+    public void DataFilter(string outputPath, int maxScore, IReadOnlyList<string> inputPaths)
+    {
+        Stop();
+        Ynode.Claude.DataFilter.Run(outputPath, maxScore, inputPaths, output);
+    }
+
+    // "nnuetest <file> [checkLines]": checks the training data reader. Waits until it is done.
+    public void NnueTest(string path, int checkLines)
+    {
+        Stop();
+        Ynode.Claude.NnueTest.Run(path, checkLines, output);
+    }
+
+    // "nnuegradcheck <file> [positions]": checks the network's backward pass. Waits until it is done.
+    public void NnueGradCheck(string path, int positions)
+    {
+        Stop();
+        Ynode.Claude.NnueGradCheck.Run(path, positions, output);
+    }
+
+    // "nnuefitk <file>": the K that fits the data's scores to its results. Waits until it is done.
+    public void NnueFitK(string path)
+    {
+        Stop();
+        Ynode.Claude.NnueFitK.Run(path, output);
+    }
+
+    // "nnuetrain <data> <network> [maxEpochs] [seed]": trains the network. Waits until it is done.
+    public void NnueTrain(string dataPath, string networkPath, int maxEpochs, int seed)
+    {
+        Stop();
+        Ynode.Claude.NnueTrainer.Run(dataPath, networkPath, maxEpochs, seed, output);
+    }
+
+    // "nnueevaltest <network> <data> [positions]": the engine's network against the trainer. Waits until it is done.
+    // Leaves the hand-made evaluation active afterwards (EvalFile has to be set again).
+    public void NnueEvalTest(string networkPath, string dataPath, int positions)
+    {
+        Stop();
+        ttable.Clear();
+        Ynode.Claude.NnueEvalTest.Run(networkPath, dataPath, positions, output);
     }
 
     // Runs on the search thread

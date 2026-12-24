@@ -45,7 +45,12 @@ public static class Eval
             return Material(in pos) + Noise(pos.HashKey);
         }
 
-        int white = 0;      // score for white (material + tables, without the king)
+        if (NnueEval.IsLoaded)
+        {
+            return NnueEval.Evaluate(in pos);
+        }
+
+        int white = 0;     // score for white (material + tables, without the king)
         int kingMiddle = 0;  // king table terms, white minus black
         int kingEnd = 0;
         int phase = 0;

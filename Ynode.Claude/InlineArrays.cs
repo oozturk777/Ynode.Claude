@@ -18,6 +18,12 @@ public struct InlineArray6<T>
     private T element;
 }
 
+[InlineArray(32)]
+public struct InlineArray32<T>
+{
+    private T element;
+}
+
 [InlineArray(64)]
 public struct InlineArray64<T>
 {
@@ -34,6 +40,26 @@ public struct InlineArray128<T>
 public struct InlineArray256<T>
 {
     private T element;
+}
+
+// One value per neuron of an NNUE layer (NnueForward, NnueBackward)
+
+[InlineArray(NnueConfig.H1)]
+public struct NnueH1Values
+{
+    private double element;
+}
+
+[InlineArray(NnueConfig.H2)]
+public struct NnueH2Values
+{
+    private double element;
+}
+
+[InlineArray(NnueConfig.H3)]
+public struct NnueH3Values
+{
+    private double element;
 }
 
 // Compile-time size checks: a constant difference stored in a uint must not be negative,

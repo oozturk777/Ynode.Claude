@@ -33,6 +33,7 @@ public static class Uci
                     Send($"id author {Author}");
                     Send($"option name Hash type spin default {TTable.DefaultMB} min {TTable.MinMB} max {TTable.MaxMB}");
                     Send($"option name MoveOverhead type spin default {Searcher.DefaultMoveOverhead} min {Searcher.MinMoveOverhead} max {Searcher.MaxMoveOverhead}");
+                    Send("option name EvalFile type string default <empty>");
                     Send("uciok");
                     break;
 
@@ -96,6 +97,90 @@ public static class Uci
                         && int.TryParse(tokens[4], out int seed))
                     {
                         engine.Datagen(tokens[1], games, nodes, seed);
+                    }
+
+                    break;
+
+                case "datafilter":
+                    // datafilter <output | -> <maxScore> <input1> [input2 ...]
+                    if (tokens.Length > 3 && int.TryParse(tokens[2], out int maxScore) && maxScore > 0)
+                    {
+                        engine.DataFilter(tokens[1], maxScore, tokens.Skip(3).ToArray());
+                    }
+
+                    break;
+
+                case "nnuetest":
+                    // nnuetest <file> [checkLines]
+                    if (tokens.Length > 1)
+                    {
+                        int checkLines = Ynode.Claude.NnueTest.DefaultCheckLines;
+                        if (tokens.Length > 2 && int.TryParse(tokens[2], out int lines) && lines > 0)
+                        {
+                            checkLines = lines;
+                        }
+
+                        engine.NnueTest(tokens[1], checkLines);
+                    }
+
+                    break;
+
+                case "nnuegradcheck":
+                    // nnuegradcheck <file> [positions]
+                    if (tokens.Length > 1)
+                    {
+                        int gradPositions = Ynode.Claude.NnueGradCheck.DefaultPositions;
+                        if (tokens.Length > 2 && int.TryParse(tokens[2], out int count) && count > 0)
+                        {
+                            gradPositions = count;
+                        }
+
+                        engine.NnueGradCheck(tokens[1], gradPositions);
+                    }
+
+                    break;
+
+                case "nnueevaltest":
+                    // nnueevaltest <network> <data> [positions]
+                    if (tokens.Length > 2)
+                    {
+                        int evalPositions = Ynode.Claude.NnueEvalTest.DefaultPositions;
+                        if (tokens.Length > 3 && int.TryParse(tokens[3], out int evalCount) && evalCount > 0)
+                        {
+                            evalPositions = evalCount;
+                        }
+
+                        engine.NnueEvalTest(tokens[1], tokens[2], evalPositions);
+                    }
+
+                    break;
+
+                case "nnuefitk":
+                    // nnuefitk <file>
+                    if (tokens.Length > 1)
+                    {
+                        engine.NnueFitK(tokens[1]);
+                    }
+
+                    break;
+
+                case "nnuetrain":
+                    // nnuetrain <data> <network> [maxEpochs] [seed]
+                    if (tokens.Length > 2)
+                    {
+                        int maxEpochs = NnueConfig.MaxEpochs;
+                        if (tokens.Length > 3 && int.TryParse(tokens[3], out int epochs) && epochs > 0)
+                        {
+                            maxEpochs = epochs;
+                        }
+
+                        int trainSeed = 1;
+                        if (tokens.Length > 4 && int.TryParse(tokens[4], out int parsedSeed))
+                        {
+                            trainSeed = parsedSeed;
+                        }
+
+                        engine.NnueTrain(tokens[1], tokens[2], maxEpochs, trainSeed);
                     }
 
                     break;
@@ -178,6 +263,12 @@ public static class Uci
         {
             engine.SetMoveOverhead(milliseconds);
         }
+        else
+        if (name.Equals("EvalFile", StringComparison.OrdinalIgnoreCase))
+        {
+            engine.SetEvalFile(value);
+        }
+
     }
 
     // go [depth n] [movetime ms] [wtime ms] [btime ms] [winc ms] [binc ms] [movestogo n] [infinite]
