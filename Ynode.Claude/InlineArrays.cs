@@ -62,10 +62,23 @@ public struct NnueH3Values
     private double element;
 }
 
+// The engine's H1 accumulator (NnueAccumulator): one float per H1 neuron
+[InlineArray(NnueConfig.H1)]
+public struct NnueH1Floats
+{
+    private float element;
+}
+
 // Compile-time size checks: a constant difference stored in a uint must not be negative,
-// so the build fails unless both differences are 0, i.e. the two sizes are equal.
+// so the build fails unless the difference is 0.
 internal static class SizeCheck
 {
+    // PvPath.Capacity == Searcher.MaxPly
     public const uint PvPathFitsMaxPly1 = PvPath.Capacity - Searcher.MaxPly;
     public const uint PvPathFitsMaxPly2 = Searcher.MaxPly - PvPath.Capacity;
+
+    // The NNUE layer sizes are whole SSE registers (NnueEval works 4 floats at a time)
+    public const uint NnueH1FitsVector = 0u - NnueConfig.H1 % NnueEval.FloatsPerVector;
+    public const uint NnueH2FitsVector = 0u - NnueConfig.H2 % NnueEval.FloatsPerVector;
+    public const uint NnueH3FitsVector = 0u - NnueConfig.H3 % NnueEval.FloatsPerVector;
 }

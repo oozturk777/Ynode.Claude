@@ -476,7 +476,7 @@ public struct Pos
     }
 
     // Square of the captured piece: 'to', except en passant (one rank behind 'to')
-    private static int CapturedSquare(Move move, int us)
+    internal static int CapturedSquare(Move move, int us)
     {
         if (move.Flag != MoveFlag.EnPassant)
         {
@@ -487,7 +487,7 @@ public struct Pos
     }
 
     // Rook squares for a castling move, from the king's target square
-    private static void CastlingRookSquares(int kingTo, out int rookFrom, out int rookTo)
+    internal static void CastlingRookSquares(int kingTo, out int rookFrom, out int rookTo)
     {
         switch (kingTo)
         {

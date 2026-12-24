@@ -92,6 +92,11 @@ public sealed class Searcher
     private const int SearchStackOffset = 2;
     private readonly SearchStackItem[] searchStack = new SearchStackItem[MaxPly + SearchStackOffset];
 
+    // NNUE: one H1 accumulator per ply (the position at that ply), kept up to date move by move.
+    // Only used when a network is loaded; ply + 1 <= MaxPly - 1 when a move is made.
+    private readonly NnueAccumulator[] accumulators = new NnueAccumulator[MaxPly];
+    private bool useNnue;
+
     private volatile bool stop;
     private long nodes;
     private long softLimitMs;   // do not start a new iteration after this
@@ -156,6 +161,13 @@ public sealed class Searcher
         SetTimeLimits(pos.SideToMove, in limits);
         hardNodeLimit = limits.Nodes > 0 ? limits.Nodes * NodeHardFactor : long.MaxValue;
         LastScore = 0;
+
+        // The network, unless datagen asks for the material-only evaluation (Eval.Evaluate decides the same way)
+        useNnue = NnueEval.IsLoaded && !Eval.MaterialOnly;
+        if (useNnue)
+        {
+            NnueEval.Refresh(in pos, ref accumulators[0]);
+        }
 
         // Fallback if even depth 1 is stopped: any legal move
         Move bestMove = FirstLegalMove(ref pos);
@@ -270,6 +282,18 @@ public sealed class Searcher
         }
     }
 
+    // Static evaluation of the position at 'ply': with a network from that ply's accumulator,
+    // otherwise the hand-made evaluation
+    private int Evaluate(in Pos pos, int ply)
+    {
+        if (useNnue)
+        {
+            return NnueEval.Evaluate(ref accumulators[ply], pos.SideToMove);
+        }
+
+        return Eval.Evaluate(in pos);
+    }
+
     // Alpha-beta in negamax form (fail-soft). Score is from the side to move's point of view.
     // 'pv' receives the best line from this position (empty if no move raised alpha).
     // 'allowNull': false right after a null move (no two passes in a row).
@@ -308,7 +332,7 @@ public sealed class Searcher
 
         if (ply >= MaxPly - 1)
         {
-            return Eval.Evaluate(in pos);
+            return Evaluate(in pos, ply);
         }
 
         // Transposition table: a deep enough result of this position can end the search here
@@ -336,7 +360,7 @@ public sealed class Searcher
         bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
 
         // Static evaluation, for the pruning decisions below (not used in check: there is no "stand still")
-        int staticEval = inCheck ? -Infinity : Eval.Evaluate(in pos);
+        int staticEval = inCheck ? -Infinity : Evaluate(in pos, ply);
 
         // Reverse futility pruning: shallow, not on the PV, and even after giving away
         // a margin per ply of depth left we are still above beta: the opponent will avoid
@@ -359,6 +383,11 @@ public sealed class Searcher
         {
             Item(ply).Move = Move.None;   // the child has no previous move to answer
             pos.MakeNullMove(out UnmakeInfo nullUndo);
+            if (useNnue)
+            {
+                accumulators[ply + 1] = accumulators[ply];   // a pass moves no piece
+            }
+
             int nullScore = -Search(ref pos, depth - 1 - NullMoveReduction, ply + 1, -beta, -beta + 1, ref childPv, false);
             pos.UnmakeNullMove(in nullUndo);
 
@@ -467,6 +496,12 @@ public sealed class Searcher
             // The child sees which move led to it
             Item(ply).Move = move;
 
+            // Only now: a move pruned above never needs the child's accumulator
+            if (useNnue)
+            {
+                NnueEval.Update(in accumulators[ply], ref accumulators[ply + 1], move, us);
+            }
+
             int newDepth = depth - 1;
             int score;
 
@@ -568,7 +603,7 @@ public sealed class Searcher
 
         if (ply >= MaxPly - 1)
         {
-            return Eval.Evaluate(in pos);
+            return Evaluate(in pos, ply);
         }
 
         // Transposition table: any stored result of this position is deep enough here
@@ -596,7 +631,7 @@ public sealed class Searcher
         else
         {
             // Stand pat: the side to move may also decline all captures
-            int standPat = Eval.Evaluate(in pos);
+            int standPat = Evaluate(in pos, ply);
             if (standPat >= beta)
             {
                 ttable.Store(pos.HashKey, 0, ScoreToTT(standPat, ply), QuiescenceDepth, Bound.Lower);
@@ -635,6 +670,11 @@ public sealed class Searcher
             }
 
             legalMoves++;
+
+            if (useNnue)
+            {
+                NnueEval.Update(in accumulators[ply], ref accumulators[ply + 1], move, pos.SideToMove ^ 1);
+            }
 
             int score = -Quiescence(ref pos, ply + 1, -beta, -alpha, ref childPv);
             pos.UnmakeMove(move, in undo);
