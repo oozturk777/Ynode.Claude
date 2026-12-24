@@ -13,7 +13,6 @@ public sealed class History
     public readonly QuietHistory Quiet = new QuietHistory();
     public readonly CounterMoves CounterMoves = new CounterMoves();
     public readonly ContinuationHistory Continuation = new ContinuationHistory();
-    public readonly CaptureHistory Capture = new CaptureHistory();
 
     // New game (ucinewgame, each bench position): forget everything
     public void Clear()
@@ -22,7 +21,6 @@ public sealed class History
         Quiet.Clear();
         CounterMoves.Clear();
         Continuation.Clear();
-        Capture.Clear();
     }
 
     // New search (go): killers belong to the old root's plies; history is kept but weighs less
@@ -31,7 +29,6 @@ public sealed class History
     {
         Killers.ClearAll();
         Quiet.Halve();
-        Capture.Halve();
     }
 
     // Ordering score of a quiet move of 'color': from-to history plus how well it answered
@@ -45,12 +42,11 @@ public sealed class History
     }
 
     // A quiet move of 'color' caused a beta cutoff: every table learns it here.
-    // 'quietsTried' / 'capturesTried': the quiet moves and captures searched before it in this node;
-    // they did not cut, so they get a penalty.
+    // 'quietsTried': the quiet moves searched before it in this node; they did not cut, so they get a penalty.
     // 'previous1': the opponent's move into this node, 'previous2': our move before it
     // (Move.None after a null move or before the root).
     public void UpdateQuiet(Move move, int color, int depth, int ply, ref MoveList quietsTried,
-                            ref MoveList capturesTried, Move previous1, Move previous2)
+                            Move previous1, Move previous2)
     {
         int them = color ^ 1;
 
@@ -69,24 +65,6 @@ public sealed class History
             Quiet.AddPenalty(color, tried, amount);
             Continuation.AddPenalty(them, previous1, color, tried, amount);
             Continuation.AddPenalty(color, previous2, color, tried, amount);
-        }
-
-        PenalizeCaptures(color, amount, ref capturesTried);
-    }
-
-    // A capture of 'color' caused a beta cutoff: bonus for it, penalty for the captures searched before it
-    public void UpdateCapture(Move move, int color, int depth, ref MoveList capturesTried)
-    {
-        int amount = Bonus(depth);
-        Capture.AddBonus(color, move, amount);
-        PenalizeCaptures(color, amount, ref capturesTried);
-    }
-
-    private void PenalizeCaptures(int color, int amount, ref MoveList capturesTried)
-    {
-        for (int i = 0; i < capturesTried.Count; i++)
-        {
-            Capture.AddPenalty(color, capturesTried[i], amount);
         }
     }
 

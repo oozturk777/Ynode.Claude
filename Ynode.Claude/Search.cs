@@ -28,28 +28,16 @@ public sealed class Searcher
     public const int MateBound = Mate - MaxPly;     // |score| >= MateBound means a forced mate
 
     // Milliseconds kept back from every move for GUI / OS delays (UCI option MoveOverhead)
-    public const int DefaultMoveOverhead = 100;
+    public const int DefaultMoveOverhead = 30;
     public const int MinMoveOverhead = 0;
     public const int MaxMoveOverhead = 5000;
 
-    // Soft limit scaling (percent): best move changed in the last iteration / stable for
-    // StableIterations or more; extra when the score fell by more than ScoreDropMargin
-    private const int UnstablePercent = 140;
-    private const int StablePercent = 70;
-    private const int StableIterations = 3;
-    private const int ScoreDropMargin = 30;
-    private const int ScoreDropPercent = 130;
     private const int DefaultMovesToGo = 30;        // guess when the GUI gives no movestogo
     private const int TimeCheckMask = 2048 - 1;     // look at the clock every 2048 nodes
 
     // Null move pruning
     private const int NullMoveMinDepth = 3;         // not in shallow nodes
-    // R: the pass is searched to depth - 1 - R, with
-    // R = NullMoveReduction + depth / NullMoveDepthDivisor + min((staticEval - beta) / NullMoveEvalDivisor, NullMoveEvalMax)
-    private const int NullMoveReduction = 3;
-    private const int NullMoveDepthDivisor = 4;     // one ply more per 4 plies of depth
-    private const int NullMoveEvalDivisor = 200;    // one ply more per 200 cp above beta ...
-    private const int NullMoveEvalMax = 2;          // ... at most two
+    private const int NullMoveReduction = 3;        // R: the pass is searched to depth - 1 - R
 
     // Reverse futility pruning: in a shallow node far above beta, return without searching
     private const int RfpMaxDepth = 6;
@@ -95,12 +83,9 @@ public sealed class Searcher
     // What happened on the current search path, one item per ply
     private struct SearchStackItem
     {
-        public Move Move;      // the move played from this ply (Move.None: null move, or not played yet);
-                               // it holds the moving piece, the color follows from the ply
-        public int StaticEval; // static evaluation of this ply's position (NoStaticEval: in check, or before the root)
+        public Move Move;    // the move played from this ply (Move.None: null move, or not played yet);
+                             // it holds the moving piece, the color follows from the ply
     }
-
-    private const int NoStaticEval = -Infinity;
 
     // Items before the root (ply -1, -2) exist so that every node can look back two plies.
     // Always accessed by ref (Item(ply)): a copy would lose what is written to it.
@@ -111,7 +96,6 @@ public sealed class Searcher
     private long nodes;
     private long softLimitMs;   // do not start a new iteration after this
     private long hardLimitMs;   // abort the running iteration after this
-    private bool clockManaged;  // the limits come from the clock (wtime / btime), not from movetime or depth
 
     // Set by the UCI option between searches
     public int MoveOverhead { get; set; } = DefaultMoveOverhead;
@@ -169,8 +153,6 @@ public sealed class Searcher
         repetitions.SetGame(gameKeys);
         history.NewSearch();
         Array.Clear(searchStack);
-        Item(-1).StaticEval = NoStaticEval;
-        Item(-2).StaticEval = NoStaticEval;
         SetTimeLimits(pos.SideToMove, in limits);
         hardNodeLimit = limits.Nodes > 0 ? limits.Nodes * NodeHardFactor : long.MaxValue;
         LastScore = 0;
@@ -185,11 +167,6 @@ public sealed class Searcher
         int maxDepth = limits.Depth > 0 ? Math.Min(limits.Depth, MaxPly - 1) : MaxPly - 1;
         var rootPv = new PvPath();
         int score = 0;
-
-        // Time management: how many iterations in a row the best move stayed the same,
-        // and the previous iteration's score
-        int stableIterations = 0;
-        int previousScore = 0;
 
         for (int depth = 1; depth <= maxDepth; depth++)
         {
@@ -207,10 +184,6 @@ public sealed class Searcher
                 break;
             }
 
-            stableIterations = depth > 1 && rootPv[0] == bestMove ? stableIterations + 1 : 0;
-            int scoreDrop = depth > 1 ? previousScore - score : 0;
-            previousScore = score;
-
             bestMove = rootPv[0];
             previousPv = rootPv;
             LastScore = score;
@@ -221,7 +194,7 @@ public sealed class Searcher
                 break;   // node limit reached
             }
 
-            if (clock.ElapsedMilliseconds >= AdjustedSoftLimit(stableIterations, scoreDrop))
+            if (clock.ElapsedMilliseconds >= softLimitMs)
             {
                 break;   // the next iteration would most likely not finish in time
             }
@@ -363,39 +336,30 @@ public sealed class Searcher
         bool pvNode = beta - alpha > 1;   // a full window: this node can be on the PV
 
         // Static evaluation, for the pruning decisions below (not used in check: there is no "stand still")
-        int staticEval = inCheck ? NoStaticEval : Eval.Evaluate(in pos);
-        Item(ply).StaticEval = staticEval;
-
-        // Improving: our static evaluation is better than at our previous turn (two plies back).
-        // Then a cutoff is more likely and the moves here more promising: prune less, reduce less.
-        // If there is nothing to compare with (in check then, or before the root), it counts as improving.
-        bool improving = !inCheck && staticEval > Item(ply - 2).StaticEval;
+        int staticEval = inCheck ? -Infinity : Eval.Evaluate(in pos);
 
         // Reverse futility pruning: shallow, not on the PV, and even after giving away
         // a margin per ply of depth left we are still above beta: the opponent will avoid
-        // this position anyway, so return without searching. One ply less margin when improving.
+        // this position anyway, so return without searching.
         // Not around mate scores (the margin means nothing there).
         if (!pvNode && ply > 0 && !inCheck && depth <= RfpMaxDepth
             && Math.Abs(beta) < MateBound
-            && staticEval - RfpMargin * (depth - (improving ? 1 : 0)) >= beta)
+            && staticEval - RfpMargin * depth >= beta)
         {
             return staticEval;
         }
 
         // Null move pruning: if we pass and a reduced search still reaches beta,
         // a real move will do at least as well: cut this node.
-        // Not in check (passing would be illegal), not with only pawns or a single minor piece (zugzwang),
+        // Not in check (passing would be illegal), not without pieces (zugzwang),
         // not when we are already below beta, never twice in a row.
         if (allowNull && ply > 0 && !inCheck && depth >= NullMoveMinDepth
-            && pos.HasNullMoveMaterial(pos.SideToMove)
+            && pos.HasNonPawnMaterial(pos.SideToMove)
             && staticEval >= beta)
         {
             Item(ply).Move = Move.None;   // the child has no previous move to answer
             pos.MakeNullMove(out UnmakeInfo nullUndo);
-            // Deeper nodes and positions far above beta can afford a shallower check
-            int r = NullMoveReduction + depth / NullMoveDepthDivisor
-                    + Math.Min((staticEval - beta) / NullMoveEvalDivisor, NullMoveEvalMax);
-            int nullScore = -Search(ref pos, depth - 1 - r, ply + 1, -beta, -beta + 1, ref childPv, false);
+            int nullScore = -Search(ref pos, depth - 1 - NullMoveReduction, ply + 1, -beta, -beta + 1, ref childPv, false);
             pos.UnmakeNullMove(in nullUndo);
 
             if (stop)
@@ -411,7 +375,6 @@ public sealed class Searcher
 
         // The TT move is rebuilt from its key and checked: a wrong or foreign key gives Move.None
         Move ttMove = ttMoveKey != 0 ? MoveGen.MoveFromKey(in pos, ttMoveKey) : Move.None;
-        bool ttCapture = ttMove != Move.None && ttMove.IsCapture;
         Move killer1 = history.Killers.First(ply);
         Move killer2 = history.Killers.Second(ply);
 
@@ -441,14 +404,13 @@ public sealed class Searcher
                       && staticEval + FutilityBase + FutilityMargin * depth <= alpha;
 
         // Late move pruning: the move order is good enough that a late quiet move in a shallow
-        // node is very unlikely to be the best one. Half as many when not improving.
+        // node is very unlikely to be the best one
         bool lmpNode = !pvNode && !inCheck && depth <= LmpMaxDepth;
-        int lmpLimit = improving ? LmpBase + depth * depth : (LmpBase + depth * depth) / 2;
+        int lmpLimit = LmpBase + depth * depth;
         int quietMoves = 0;
 
-        // Quiet moves and captures searched without a cutoff: they get a history penalty if a later move cuts
+        // Quiet moves searched without a cutoff: they get a history penalty if a later quiet move cuts
         var quietsTried = new MoveList();
-        var capturesTried = new MoveList();
 
         // SEE pruning: shallow, not the root, not in check
         bool seeNode = ply > 0 && !inCheck && depth <= SeeMaxDepth;
@@ -508,36 +470,15 @@ public sealed class Searcher
             int newDepth = depth - 1;
             int score;
 
-            // Late move reductions: a late move that does not give check, quiet or losing material
+            // Late move reductions: a late quiet move that does not give check and is not a killer or counter move
             int reduction = 0;
-            bool lateMove = depth >= LMR.MinDepth
-                            && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
-                            && !inCheck && !givesCheck;
-
-            if (lateMove)
+            if (depth >= LMR.MinDepth
+                && legalMoves > (pvNode ? LMR.MinMovesPv : LMR.MinMovesNonPv)
+                && !inCheck
+                && quiet && !givesCheck
+                && move != killer1 && move != killer2 && move != counterMove)
             {
-                if (quiet)
-                {
-                    // One ply more when not improving; less for a good history score, more for a bad one;
-                    // one ply less for a killer or counter move (it cut elsewhere); one ply more when the
-                    // TT move is a capture (the best move here is likely not a quiet one).
-                    int historyScore = history.QuietScore(us, move, previous1, previous2);
-                    bool refutation = move == killer1 || move == killer2 || move == counterMove;
-                    reduction = LMR.Reduction(depth, legalMoves, pvNode)
-                                + (improving ? 0 : 1)
-                                - LMR.HistoryAdjustment(historyScore)
-                                - (refutation ? 1 : 0)
-                                + (ttCapture ? 1 : 0);
-                }
-                else
-                if (picker.IsBadNoisy)
-                {
-                    // A late capture or promotion that loses material
-                    reduction = LMR.BadNoisyReduction(depth, legalMoves, pvNode);
-                }
-
-                // Never an extension, at least depth 1 left (depth >= LMR.MinDepth: the upper bound is at least 1)
-                reduction = Math.Clamp(reduction, 0, newDepth - 1);
+                reduction = Math.Min(LMR.Reduction(depth, legalMoves, pvNode), newDepth - 1);   // at least depth 1 left
             }
 
             // Principal variation search: the first move gets the full window. Every later move is
@@ -584,13 +525,7 @@ public sealed class Searcher
                     {
                         if (quiet)
                         {
-                            history.UpdateQuiet(move, us, depth, ply, ref quietsTried, ref capturesTried,
-                                                previous1, previous2);
-                        }
-                        else
-                        if (move.IsCapture)
-                        {
-                            history.UpdateCapture(move, us, depth, ref capturesTried);
+                            history.UpdateQuiet(move, us, depth, ply, ref quietsTried, previous1, previous2);
                         }
 
                         break;   // beta cutoff: the opponent will avoid this line
@@ -601,11 +536,6 @@ public sealed class Searcher
             if (quiet)
             {
                 quietsTried.Add(move);
-            }
-            else
-            if (move.IsCapture)
-            {
-                capturesTried.Add(move);
             }
         }
 
@@ -805,32 +735,10 @@ public sealed class Searcher
 
     // --- Time ---
 
-    // The soft limit scaled by how sure the search is: a best move that keeps changing needs more time,
-    // one that stayed the same for several iterations needs less; a falling score needs more.
-    // Only with a clock (not with movetime or depth); never past the hard limit.
-    private long AdjustedSoftLimit(int stableIterations, int scoreDrop)
-    {
-        if (!clockManaged)
-        {
-            return softLimitMs;
-        }
-
-        long percent = stableIterations == 0 ? UnstablePercent
-                     : stableIterations >= StableIterations ? StablePercent
-                     : 100;
-        if (scoreDrop > ScoreDropMargin)
-        {
-            percent = percent * ScoreDropPercent / 100;
-        }
-
-        return Math.Min(softLimitMs * percent / 100, hardLimitMs);
-    }
-
     private void SetTimeLimits(int side, in SearchLimits limits)
     {
         softLimitMs = long.MaxValue;
         hardLimitMs = long.MaxValue;
-        clockManaged = false;
 
         if (limits.Infinite)
         {
@@ -861,7 +769,6 @@ public sealed class Searcher
         // Each iteration takes about as long as all earlier ones together:
         // past half the target the next one would overshoot it.
         softLimitMs = Math.Min(target / 2, hardLimitMs);
-        clockManaged = true;
     }
 
     // Counts the node and, every 2048 nodes, compares the clock with the hard limit.

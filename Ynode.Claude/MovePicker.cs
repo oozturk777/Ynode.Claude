@@ -7,7 +7,7 @@ namespace Ynode.Claude;
 //
 //   1. TT move         no generation, only a pseudo-legality check
 //   2. PV move         move of the previous iteration's PV at this ply, checked the same way
-//   3. good noisy      captures and promotions whose SEE is >= 0: most valuable victim first, then capture history
+//   3. good noisy      captures and promotions by MVV-LVA whose SEE is >= 0
 //   4. killer 1, 2     quiet moves that caused a cutoff at this ply in a sibling node, checked
 //   5. counter move    the quiet move that last refuted the opponent's previous move, checked
 //   6. quiet moves     by history score: from-to + continuation (not in quiescence, unless in check)
@@ -30,11 +30,8 @@ public ref struct MovePicker
     private const int StageBadNoisy = 9;
     private const int StageDone = 10;
 
-    // Captures: victim first, one VictimStep per piece value; capture history / 2 stays within
-    // ±VictimStep / 2, so it only orders captures of the same victim.
-    // Captures score at most (Piece.Queen + 1) * VictimStep + VictimStep / 2: a queen promotion goes above all of them.
-    private const int VictimStep = CaptureHistory.Max;
-    private const int QueenPromotionBonus = (Piece.Queen + 2) * VictimStep;
+    // Captures score at most (Piece.Queen + 1) * 8 = 40: a queen promotion goes above all of them
+    private const int QueenPromotionBonus = 64;
 
     // One list for all generated moves: the noisy moves first, the quiet moves appended after them.
     // The bad noisy moves are moved to the front (over moves already given), their SEE in 'scores'.
@@ -124,7 +121,7 @@ public ref struct MovePicker
                 case StageGenerateNoisy:
                     moves.Clear();
                     MoveGen.GenerateNoisy(in pos, ref moves);
-                    ScoreNoisy(pos.SideToMove);
+                    ScoreNoisy();
                     index = 0;
                     stage = StageNoisy;
                     break;
@@ -211,7 +208,7 @@ public ref struct MovePicker
                 }
 
                 case StageBadNoisy:
-                    // Already in victim / capture history order; TT and PV moves were skipped before they got here
+                    // Already in MVV-LVA order; TT and PV moves were skipped before they got here
                     if (index < badCount)
                     {
                         lastSee = scores[index];
@@ -248,10 +245,9 @@ public ref struct MovePicker
             && MoveGen.IsPseudoLegal(in pos, move);
     }
 
-    // Captures: most valuable victim first; among captures of the same victim, the one whose
-    // capture history is best (how often the same piece taking on the same square cut before).
+    // Captures: most valuable victim, least valuable attacker (victim * 8 - attacker: QxP < PxQ).
     // Queen promotions on top; under-promotions last.
-    private void ScoreNoisy(int color)
+    private void ScoreNoisy()
     {
         for (int i = 0; i < moves.Count; i++)
         {
@@ -259,7 +255,7 @@ public ref struct MovePicker
             int score = 0;
             if (move.IsCapture)
             {
-                score += (move.CapturedPiece + 1) * VictimStep + history.Capture.GetScore(color, move) / 2;
+                score += (move.CapturedPiece + 1) * 8 - move.MovingPiece;
             }
 
             if (move.PromotionPiece == Piece.Queen)

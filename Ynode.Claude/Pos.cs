@@ -84,16 +84,12 @@ public struct Pos
         return pieceAllBB;
     }
 
-    // True if 'color' has a rook or queen, or at least two knights / bishops.
-    // With fewer pieces (only pawns, or a single minor piece) zugzwang is common:
-    // every move may make things worse, and null move pruning must not be used.
+    // True if 'color' has a knight, bishop, rook or queen.
+    // Without them zugzwang is common, and null move pruning must not be used.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly bool HasNullMoveMaterial(int color)
+    public readonly bool HasNonPawnMaterial(int color)
     {
-        ulong pieces = colorBB[color] & ~(pieceBB[Piece.Pawn] | pieceBB[Piece.King]);
-        bool heavyPiece = (pieces & (pieceBB[Piece.Rook] | pieceBB[Piece.Queen])) != 0;
-        bool twoOrMore = (pieces & (pieces - 1)) != 0;
-        return heavyPiece || twoOrMore;
+        return (colorBB[color] & ~(pieceBB[Piece.Pawn] | pieceBB[Piece.King])) != 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
