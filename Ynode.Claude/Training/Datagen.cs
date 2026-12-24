@@ -5,6 +5,8 @@ namespace Ynode.Claude;
 
 // Training data for the engine's own NNUE: the engine plays itself and writes positions.
 // "datagen <file> <games> <nodes> <seed>" (UCI command; runs until the games are done).
+// Without a network: generation 0 (material-only evaluation). With a network loaded (EvalFile):
+// the next generation, evaluated by that network.
 //
 // One line per kept position, appended to the file (an interrupted run loses only the game in progress):
 //   <fen> | <score> | <result>
@@ -37,7 +39,9 @@ public static class Datagen
 
     public static void Run(string path, int games, long nodes, int seed, Action<string> output)
     {
-        Eval.MaterialOnly = true;   // generation 0: the network learns everything but the piece values
+        // Generation 0 (no network loaded): material only, the network learns everything but the piece values.
+        // Later generations: the loaded network evaluates (UCI option EvalFile), the search improves on it.
+        Eval.MaterialOnly = !NnueEval.IsLoaded;
 
         var ttable = new TTable(TTable.DefaultMB);
         var searcher = new Searcher(_ => { }, ttable) { Contempt = Contempt };
